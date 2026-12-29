@@ -34,9 +34,16 @@ To test the service directly on a separate profile, use `python scripts/preview.
 
 Allow time for autosave to finish before stopping the service. A power loss, a full disk or a forced exit during a pending write may lose the most recent edits. Copy unsaved text somewhere safe if a write fails. Drafts live in the unencrypted database, separate from the export snapshot. The offline visual demo and historical desktop build do not provide this Web recovery workflow.
 
+## Browse and write in 0.2
+
+- Press `/` outside a form field to focus the current search. Combine year, month, type, story status and text in the timeline. These filters apply to the whole vault. A scan summary can take you to undated items. Correcting a date updates the vault only.
+- Open an item and press ← or → to follow the filtered results across pages. Use the filmstrip or swipe at normal size. On a photo, double-click or press `+` to zoom, drag to pan, use `-` to zoom out and `0` to fit. When possible, zoom creates a temporary preview from a verified local original. The thumbnail still works if the drive is offline. Videos show a still when available.
+- Choose a person and year in People. The diagram shows up to eight neighbours. The list below or beside it includes the rest for this person and filter. Choose a shared photo count to see the evidence. A recorded relationship is a separate, editable label with optional dates. Removing it leaves photos, people and stories intact.
+- Add multiple items and people to one story. The picker searches beyond the current timeline filters. Check the live preview, then save with Ctrl+Enter or ⌘+Enter. A selection alone can be kept as a draft. The saved-story search covers title, body and linked people.
+
 ## Upgrade an existing installation
 
-Save your work, stop the **service** and back up the entire closed vault and the original files separately. Install the new Web assets and Python service together. Rebuild from source if needed, then restart. The engine adds draft tables to v1 vaults on opening. Keep a backup from before the upgrade and avoid older writers on an upgraded vault.
+Save your work, stop the **service** and back up the entire closed vault and the original files separately. Install the new Web assets and Python service together. Rebuild from source if needed, then restart. Opening a v1 vault adds any missing draft tables and query indexes. The first opening may take longer for a large vault. Keep a backup from before the upgrade and avoid older writers on an upgraded vault.
 
 ## Platform limits
 

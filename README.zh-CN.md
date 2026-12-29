@@ -12,7 +12,7 @@ Local-first · Open source · Your memories, your files
 
 ![Yorevia 人生长廊 — 虚构示例](docs/screenshots/timeline-demo.png)
 
-> **0.1.1-alpha.1 默认使用本地网页版。** 不再构建或发布独立 macOS / Windows 安装包；既有原生源码与历史验证记录保留。
+> **0.2.0-alpha.1 默认使用本地网页版。** 不再构建或发布独立 macOS / Windows 安装包；既有原生源码与历史验证记录保留。
 
 ## 一个不要求你从空白页开始的人生档案
 
@@ -24,13 +24,14 @@ Local-first · Open source · Your memories, your files
 
 | 功能 | 当前范围 |
 |---|---|
-| 人生长廊 | 年份筛选、月份分组、分页、标题/文字/故事搜索，未知日期单独显示 |
+| 人生长廊 | 显示导入摘要，可组合年份、月份、资料类型、故事状态和关键词筛选，支持正序与倒序。未知日期单独显示 |
+| [照片浏览](docs/screenshots/viewer-demo.png) | 在筛选结果中连续翻页，支持方向键、滑动、缩略条、缩放、拖动与日期修正 |
 | 原件只读 | 本地文件夹；不改写、搬迁或删除原件。百度网盘支持选目录递归索引照片、按需读取预览，不批量下载原片 |
 | 稳定关联 | 完整 SHA-256 内容标识；重复文件不重复建档，改名/移动后重新扫描可重连 |
 | 时间来源 | EXIF 原始拍摄时间优先；文件名日期明确标记为推测；不把文件修改时间当成事件日期 |
 | 同行的人 | YuNet + SFace 本地检测/特征/保守归类，命名、合并、单张人像拆分 |
-| 时光人物图谱 | 随年份筛选人物，区分自动同框证据和人工真实关系；画布最多显示 24 人 |
-| 故事手记 | 支持纯文字故事、照片引用和人物关联。网页版自动保存本地草稿，可在重启后继续写 |
+| [人物图谱](docs/screenshots/people-demo.png) | 切换中心人物和年份。可查看两人同框照片，编辑或移除手动关系。图中显示最多 8 位相关人物，列表包含其余记录 |
+| [故事手记](docs/screenshots/editor-demo.png) | 关联多份资料和人物，预览、计数、自动存草稿，重启后继续编辑。可按年份、标题、正文和人物查找已保存的故事 |
 | 导出 | ZIP 内含 Markdown、JSON、缩略图和可离线阅读/打印的 HTML 故事册 |
 | 隐私控制 | 不上传、不遥测、不自动下载模型；人像分析需确认；可以删除人脸特征和头像缓存 |
 
@@ -43,7 +44,7 @@ Local-first · Open source · Your memories, your files
 从 Git 源码生成同一个示例：
 
 ```sh
-npm install
+npm ci
 npm run build
 python scripts/make_standalone_demo.py
 ```
@@ -99,12 +100,13 @@ python -m pytest -q
 # 可选：已安装 Playwright 和 Chromium 后，执行真实界面 + Python 服务测试
 python scripts/check_local_web_browser.py
 python scripts/check_story_browser.py
+python scripts/check_experience_browser.py
 python scripts/check_web_layout.py
 ```
 
 真实模型测试缺少权重时会明确跳过；可用 `YOREVIA_REQUIRE_MODELS=1` 要求模型可运行。测试中的伪造向量仅用于验证聚类流程，不表示真人识别效果。
 
-阅读 [本版验证记录](docs/WEB-VALIDATION-0.1.1.md)、[本地网页版指南](docs/LOCAL-WEB.md)、[路线与验收标准](docs/ROADMAP.md) 和 [贡献说明](CONTRIBUTING.md)。
+阅读 [本版验证记录](docs/WEB-VALIDATION-0.2.0.md)、[本地网页版指南](docs/LOCAL-WEB.md)、[路线与验收标准](docs/ROADMAP.md) 和 [贡献说明](CONTRIBUTING.md)。
 
 ## 许可证
 

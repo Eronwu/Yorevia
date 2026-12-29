@@ -14,10 +14,13 @@ English · [简体中文](README.zh-CN.md)
 
 Choose a folder of photos, videos, or text files and build a life timeline without moving your originals or starting from a blank journal. See who appears together in your photos, name people yourself, and add a story when a memory comes back. Yorevia won’t infer real relationships or decide that someone has left your life.
 
-- **Life timeline:** Browse by year and month, search stories, and see which dates are estimated.
-- **People and relationships:** Opt in to on-device face grouping, correct groups by hand, and distinguish photo co-occurrence from relationships you confirm.
-- **Recoverable writing.** The Web editor saves unfinished work inside the active vault. Resume from the timeline or Stories. Drafts stay out of portable exports.
-- **Your files stay yours:** No account, telemetry, or upload for local workflows. Export a portable ZIP with Markdown, JSON, thumbnails, and an offline HTML storybook.
+- **Timeline** — Filter the entire vault by year, month, media type, story status or text. Choose newest or oldest first. Undated items stay together at the end.
+- **[Photo viewer](docs/screenshots/viewer-demo.png)** — Follow the filtered list with arrow keys, swipe or the filmstrip. Zoom and pan, correct a date or start a story from the current item.
+- **[People](docs/screenshots/people-demo.png)** — Choose a person, switch between shared photos and recorded relationships, and open the exact photos two people share. Local face grouping requires opt-in.
+- **[Story editor](docs/screenshots/editor-demo.png)** — Attach multiple memories and people, preview the story and resume local drafts. Search saved stories by title, text or person.
+- **Portable copies** — Export Markdown, JSON, thumbnails and an offline HTML storybook. Drafts stay in the active vault.
+
+The [0.2 Web validation report](docs/WEB-VALIDATION-0.2.0.md) records the test environment, synthetic benchmarks and remaining device checks.
 
 ## Run Yorevia in your browser
 
@@ -27,7 +30,8 @@ With Python 3.12 and Node.js 22 installed:
 
 ```sh
 python -m venv .venv
-# Activate the venv, or invoke its Python directly.
+# macOS / Linux: source .venv/bin/activate
+# Windows PowerShell: .venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 npm ci
 npm run build
@@ -38,9 +42,9 @@ On Linux, the [local Web guide](docs/LOCAL-WEB.md) explains how to add a clickab
 
 Optional **Baidu Netdisk** indexes supported cloud photos recursively under a selected folder and fetches previews only as needed, without bulk-downloading originals. This preview does not persist your Baidu sign-in. Real provider acceptance is separate from simulated test results.
 
-## Updating to 0.1.1-alpha.1
+## Updating to 0.2.0-alpha.1
 
-Save your work, stop the previous local service and back up the closed vault before updating. Closing a tab leaves the service running. Load the matching frontend and engine together, then restart the service. The [Web guide](docs/LOCAL-WEB.md) covers first use, recovery and what happens if two tabs edit the same story.
+Save your work, stop the previous local service and back up the closed vault before updating. Closing a tab leaves the service running. Load the matching frontend and engine together, then restart the service. Opening a v1 vault adds query indexes and any missing draft tables. The [Web guide](docs/LOCAL-WEB.md) covers first use, recovery and what happens if two tabs edit the same story.
 
 ## Develop
 
@@ -59,6 +63,6 @@ The [architecture notes](docs/ARCHITECTURE.md) describe the TypeScript browser U
 
 The local SQLite database is authoritative; portable exports are readable snapshots, not restorable full backups. Keep active vaults on a local disk and back up only after closing the application. The vault is **not encrypted**. All source media, names, face vectors and written stories remain sensitive. A missing person in later photos is not evidence that a relationship ended.
 
-The supplied single-file visual demo uses fictional data and original abstract artwork. It cannot import files or use the local service.
+The supplied single-file visual demo uses fictional data and original illustrations. It cannot import files or use the local service.
 
 Source licence: Apache-2.0. Third-party model/runtime/codec licences are separate; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
