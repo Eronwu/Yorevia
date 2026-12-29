@@ -63,16 +63,30 @@ def install_test_provider(trace: Path):
     BaiduSource._open = fake_open
 
 
+def test_picker():
+    selected=[None,os.environ.get('YOREVIA_QA_VAULT')]
+    archive=os.environ.get('YOREVIA_QA_ARCHIVE')
+    def choose(purpose, locale):
+        if purpose=='vault.open':
+            return selected.pop(0)
+        if purpose.startswith('backup.'):
+            assert archive
+            if purpose=='backup.verify':
+                return str(next(Path(archive).glob('Yorevia-Backup-*')))
+            return archive
+        return os.environ.get('YOREVIA_QA_SOURCE')
+    return choose
+
+
 @contextmanager
-def web_process(profile: Path, port: int = 0, vault: Path | None = None, source: Path | None = None, provider_trace: Path | None = None):
+def web_process(profile: Path, port: int = 0, vault: Path | None = None, source: Path | None = None, provider_trace: Path | None = None, archive: Path | None = None):
     code = (
         "import os,sys; from pathlib import Path; sys.path.insert(0,'scripts'); import preview;"
-        "from check_local_web_browser import install_test_provider;"
+        "from check_local_web_browser import install_test_provider,test_picker;"
         "trace=os.environ.get('YOREVIA_QA_PROVIDER_TRACE'); trace and install_test_provider(Path(trace));"
-        "selected=[None,os.environ.get('YOREVIA_QA_VAULT')];"
-        "preview.main(picker=lambda purpose,locale: selected.pop(0) if purpose=='vault.open' else os.environ.get('YOREVIA_QA_SOURCE'))"
+        "preview.main(picker=test_picker())"
     )
-    env = dict(os.environ, YOREVIA_QA_VAULT=str(vault or ''), YOREVIA_QA_SOURCE=str(source or ''))
+    env = dict(os.environ, YOREVIA_QA_VAULT=str(vault or ''), YOREVIA_QA_SOURCE=str(source or ''), YOREVIA_QA_ARCHIVE=str(archive or ''))
     env.pop('YOREVIA_BAIDU_OAUTH_URL',None)
     if provider_trace is not None:
         env['YOREVIA_QA_PROVIDER_TRACE'] = str(provider_trace)

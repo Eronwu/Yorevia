@@ -31,8 +31,8 @@ export function sourceRows(sources:Source[],busy:boolean){
         <button class="text-button" data-action="scan-report" data-source="${e(src.id)}">${e(t('查看导入报告'))} ${icon('arrow')}</button>
       </div>`:''}
       </div>
-      <button class="button secondary small" data-scan="${e(src.id)}" ${busy?'disabled':''}>${e(resume?t('继续扫描'):t('增量扫描'))}</button>
-      <button class="text-button" data-verify="${e(src.id)}" ${busy?'disabled':''}>${e(t("校验全部"))}</button></div>`;
+      ${src.detached?`<button class="button secondary small" data-action="reconnect-source" data-source="${e(src.id)}" ${busy?'disabled':''}>${e(t('重新连接原件'))}</button>`:`<button class="button secondary small" data-scan="${e(src.id)}" ${busy?'disabled':''}>${e(resume?t('继续扫描'):t('增量扫描'))}</button>
+      <button class="text-button" data-verify="${e(src.id)}" ${busy?'disabled':''}>${e(t("校验全部"))}</button>`}</div>`;
   }).join('');
 }
 

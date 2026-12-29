@@ -20,7 +20,7 @@ export async function rpc<T>(method:string,params:Record<string,unknown>={}):Pro
   if(!response.ok || data.error)throw new Error(data.error?.message || t('本地请求失败'));
   return data.result;
 }
-export async function chooseFolder(title:string,purpose?:'vault.open'|'source.add'|'baidu.import'):Promise<string|null>{
+export async function chooseFolder(title:string,purpose?:'vault.open'|'source.add'|'baidu.import'|'source.relink'|'backup.start'|'backup.verify'|'backup.restore'):Promise<string|null>{
   if(isDemo)throw new Error(t('示例不会读取你的文件。请打开桌面版以连接资料。'));
   if(isDesktop)return invoke<string|null>('choose_folder',{title});
   if(isLocalWeb){

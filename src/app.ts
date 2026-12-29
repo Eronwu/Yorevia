@@ -1,3 +1,4 @@
+import {backupCard,backupResult,createPanel,restoreEntry,type BackupCounts} from './backups.js';
 import {scanDetails,sourceRows,type ScanReport} from './imports.js';
 import {choosePeriod,companionsStrip,periodText,spanDates,timeChooser} from './period.js';
 import {storyIndex,storyPeriods,storyResults} from './storyIndex.js';
@@ -112,6 +113,7 @@ function welcome(){
       </button>
       <p id="vault-guide">${offline?e(t("如果资料库已移动，请选择包含 vault.json 的文件夹。")):
         `${e(t("先选一个文件夹保存故事和索引，稍后再选原始照片。"))}<br>${e(t("新建时会在所选位置创建 YoreviaVault 文件夹。"))}`}</p>
+      ${isDesktop?'':`<div class="welcome-recovery">${restoreEntry(state.status?.last_backup,!!state.job)}</div>`}
       <a class="quiet-link" href="?demo=1">${e(t("先漫步一段示例人生 ↗"))}</a>
       <div class="welcome-art" aria-hidden="true"><div class="art-ring ring-one"></div><div class="art-ring ring-two"></div><div class="paper-card card-one"><span>2008</span><i></i><small>${e(t("在某处开始。"))}</small></div><div class="paper-card card-two"><span>2016</span><i></i><small>${e(t("一路同行的人。"))}</small></div><div class="paper-card card-three"><span>2023</span><i></i><small>${e(t("仍在路上。"))}</small></div></div>
       <div class="welcome-promise">${icon('leaf')}${e(t("原始文件保持原位。故事、头像与索引，都属于你。"))}</div>
@@ -209,12 +211,12 @@ function settingsPage(){
  if(isDemo)return pageHeader(t('虚构示例 · 只读'),t('资料与隐私'),t('本示例只使用虚构内容。导入资料、写故事和导出需要启动本地网页版。'))+
    `<section class="settings-card">${languagePicker()}</section>`;
  const s=state.summary!;const model=state.status?.models;return pageHeader(t("以隐私为先"),`${e(t("一生的资料，"))}${locale()==='en'?' ':''}<span>${e(t("由你保管。"))}</span>`,t("Yorevia 不设账号、不托管私人资料。原始文件只读访问，所有分析在这台设备完成。"))+
- `<div class="settings-grid"><section class="settings-card">${languagePicker()}</section><section class="settings-card"><div class="section-title">${icon('folder')}${e(t("人生资料库"))}</div><p class="path">${e(s.path)}</p><p class="hint">${e(t("SQLite 保存记录；头像、预览和导出也保存在这个文件夹中。同步网盘前请关闭应用，不要在两台设备上同时打开同一个资料库。"))}</p><button class="button secondary" data-action="open-vault">${e(t("打开另一个资料库"))}</button></section>
+ `<div class="settings-grid">${isDesktop?'':backupCard(state.status?.last_backup,!!state.job)}<section class="settings-card">${languagePicker()}</section><section class="settings-card"><div class="section-title">${icon('folder')}${e(t("人生资料库"))}</div><p class="path">${e(s.path)}</p><p class="hint">${e(t("SQLite 保存记录；头像、预览和导出也保存在这个文件夹中。同步网盘前请关闭应用，不要在两台设备上同时打开同一个资料库。"))}</p><button class="button secondary" data-action="open-vault">${e(t("打开另一个资料库"))}</button></section>
  <section class="settings-card"><div class="section-title">${icon('download')}${e(t("带走你的故事"))}</div><p class="hint">${e(t("导出 ZIP 包含可阅读的 HTML 故事册、Markdown、JSON 索引及图片预览。不包含原始媒体、人脸特征向量或绝对来源路径。"))}</p><button class="button secondary" data-action="export">${e(t("导出我的档案"))}</button></section>
  <section class="settings-card wide"><div class="section-title">${icon('photo')}${e(t("已连接的资料"))}<button class="text-button" data-action="local-source">${e(t("本地文件夹 +"))}</button><button class="text-button" data-action="baidu-source">${e(t("百度网盘 +"))}</button></div>${s.sources.length?sourceRows(s.sources,!!state.job):`<p class="hint">${e(t("尚未连接资料文件夹。支持本地目录，以及已完整下载到本机的网盘同步目录。"))}</p>`}</section>
  <section class="settings-card"><div class="section-title">${icon('people')}${e(t("本地人像模型"))}</div><span class="model-status ${model?.installed?'ready':''}">${model?.installed?t("模型已安装"):t("模型未安装")}</span><p class="hint">${e(t("YuNet + SFace · CPU 本地运行。自动归类只是建议，不保证跨年龄识别正确；你可以合并、拆分或命名。"))}</p>${!model?.installed?`<p class="hint">${e(t("源码开发版需显式运行："))}</p><code>python scripts/fetch_models.py</code><p class="hint">${e(t("此命令仅下载官方模型，不上传照片。桌面发布流水线会内置模型。"))}</p>`:''}<button class="button secondary" data-action="analyze-faces">${e(t("开始人像分析"))}</button></section>
  <section class="settings-card"><div class="section-title">${icon('lock')}${e(t("隐私边界"))}</div><p class="hint">${e(t("资料库尚未加密。能访问磁盘的人也可能看到故事与头像；建议启用系统磁盘加密。没有人脸或地点数据上传，也不加载远程字体与地图。"))}</p><button class="text-button danger" data-action="erase-biometrics">${e(t("删除本地人像特征与头像缓存"))}</button><p class="hint">${e(t("保留你写下的名字、关系和故事。不承诺物理擦除磁盘快照或历史备份。"))}</p></section>
- ${state.lastJob&&state.lastJob.method!=='scan.start'?`<section class="settings-card wide"><div class="section-title">${e(t("最近一次任务"))}</div><pre class="job-report">${e(JSON.stringify(state.lastJob.result||state.lastJob.error,null,2))}</pre></section>`:''}</div>`;}
+ ${state.lastJob&&state.lastJob.method!=='scan.start'&&!state.lastJob.method?.startsWith('backup.')?`<section class="settings-card wide"><div class="section-title">${e(t("最近一次任务"))}</div><pre class="job-report">${e(JSON.stringify(state.lastJob.result||state.lastJob.error,null,2))}</pre></section>`:''}</div>`;}
 async function loadImage(target:Element){
   if(target.classList.contains('loaded')||target.classList.contains('loading'))return;
   const face=target.getAttribute('data-face'),media=target.getAttribute('data-media');
@@ -360,6 +362,7 @@ async function addSource(){
   </div>`);
 }
 function jobActivity(job:Job){
+  if(job.method?.startsWith('backup.'))return t('· 备份与恢复');
   if(job.method==='baidu.scan_photos')return t('· 网盘照片索引');
   if(job.method==='baidu.import')return t('· 所选文件下载与索引');
   if(job.method==='faces.start')return t('· 人像分析');
@@ -374,6 +377,7 @@ function jobLabel(job:Job) {
   return t(job.label);
 }
 function jobCount(job:Job){
+  if(!job.total&&job.method?.startsWith('backup.'))return t('操作在本机进行');
   return job.total?`${job.done} / ${job.total} ${jobActivity(job)}`:
     `${t('已检查 {count} 份',{count:job.done.toLocaleString(locale())})} ${jobActivity(job)}`;
 }
@@ -410,6 +414,14 @@ async function pollJob(id:string,method:string,scope:{vault_session?:string}){
     if(job.status!=='running'){
       state.lastJob=job;
       state.job=null;
+      if(method.startsWith('backup.')){
+        await refresh();
+        if(!modal.open&&state.status?.last_backup?.id===job.id){
+          const result=backupResult(job);
+          showModal(e(result.title),result.body);
+        }else toast(t('请在「资料与隐私」查看备份结果。'));
+        return;
+      }
       if(job.status==='error') toast(job.error?translateError(job.error):t('任务失败'));
       else if(job.status==='cancelled')toast(t('已取消，已完成的索引保留。'));
       else {
@@ -538,6 +550,49 @@ async function relate(id:string,link?:Graph['relationships'][number]){
   };
 }
 
+async function backupAction(target:HTMLElement){
+  const {action,source,jobId}=target.dataset;
+  const scope=vaultScope();
+  const button=target as HTMLButtonElement;
+  const panel=target.closest('.backup-info');
+  const feedback=panel?.querySelector<HTMLElement>('[role=alert]');
+  if(feedback)feedback.textContent='';
+  button.disabled=true;
+  try{
+    if(action==='open-restored'){
+      await rpc('backup.open',{restore_id:jobId,...scope});
+      modal.close();
+      state.view='timeline';
+      await refresh();
+      toast(t('已打开恢复副本。'));
+      return;
+    }
+    if(action==='reconnect-source'){
+      const path=await chooseFolder(t('重新连接原始资料目录'),'source.relink');
+      if(!path||!target.isConnected)return;
+      await rpc('source.relink',{path,source_id:source,...scope});
+      await beginJob('scan.start',{source_id:source,force:true},scope);
+      return;
+    }
+    if(action==='verify-backup'){
+      const path=await chooseFolder(t('选择 Yorevia 备份文件夹'),'backup.verify');
+      if(path&&target.isConnected)await beginJob('backup.verify',{path},scope);
+      return;
+    }
+    const save=action==='save-backup';
+    const method=save?'backup.start':'backup.restore';
+    const destination=await chooseFolder(save?t('选择新备份的存放位置'):t('选择恢复副本的存放位置'),method);
+    if(!destination||!target.isConnected||!modal.open)return;
+    const include_originals=!!panel?.querySelector<HTMLInputElement>('[name=originals]')?.checked;
+    const params=save?{destination,include_originals}:{destination,verification_id:jobId};
+    modal.close();
+    await beginJob(method,params,scope);
+  }catch(err){
+    if(feedback?.isConnected&&modal.open)feedback.textContent=translateError(err);
+    else error(err);
+  }finally{button.disabled=false;}
+}
+
 async function handleClick(target:HTMLElement){
   const d=target.dataset;
   if(d.view){
@@ -603,6 +658,21 @@ async function handleClick(target:HTMLElement){
       root.querySelector<HTMLInputElement>('#search')?.focus({preventScroll:true});
       break;
     case 'review-undated':resetFilters();await selectYear('unknown');break;
+    case 'new-backup':{
+      const info=await rpc<BackupCounts>('backup.info',vaultScope());
+      if(target.isConnected)showModal(t('创建备份'),createPanel(info));
+      break;
+    }
+    case 'last-backup':{
+      const job=state.status?.last_backup;
+      if(job){const result=backupResult(job);showModal(e(result.title),result.body);}
+      break;
+    }
+    case 'verify-backup':
+    case 'save-backup':
+    case 'restore-copy':
+    case 'open-restored':
+    case 'reconnect-source':await backupAction(target);break;
     case 'scan-report':{
       const src=state.summary?.sources.find(item=>item.id===d.source);
       if(!src)return;
