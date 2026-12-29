@@ -28,7 +28,7 @@ test('only app-owned labels translate, not names, diagnostics or parameter value
  assert.equal(dateLabel('2014-01-01T00:10:00'),'2014-01-01');setPreference('zh-CN');
 });
 test('every literal interface translation has a complete English entry and matching placeholders',()=>{
- for(const file of ['app','baidu','bridge','domain']){
+ for(const file of ['app','baidu','bridge','domain','storyEditor']){
   const tree=ts.createSourceFile(file,readFileSync(`src/${file}.ts`,'utf8'),ts.ScriptTarget.Latest,true);
   function visit(node){
    if(ts.isCallExpression(node)&&node.expression.getText(tree)==='t'&&node.arguments[0]&&ts.isStringLiteral(node.arguments[0])){

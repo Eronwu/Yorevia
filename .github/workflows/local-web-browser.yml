@@ -30,6 +30,8 @@ jobs:
       - run: npm run build
       - name: Browser QA, synthetic records only
         run: python scripts/check_local_web_browser.py --screenshot /tmp/yorevia-local-web-test.png
+      - name: Story recovery, concurrent edits and simulated write failures
+        run: python scripts/check_story_browser.py
       - uses: actions/upload-artifact@v4
         if: success()
         with:

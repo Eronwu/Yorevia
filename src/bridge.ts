@@ -12,7 +12,10 @@ export async function rpc<T>(method:string,params:Record<string,unknown>={}):Pro
   if(isDemo)return demoCall<T>(method,params);
   if(isDesktop)return invoke<T>('rpc',{method,params});
   if(!window.__YOREVIA_TOKEN__)throw new Error(t('请使用桌面版本，或通过 python scripts/preview.py 启动本地开发预览。'));
-  const response=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Yorevia-Token':window.__YOREVIA_TOKEN__},body:JSON.stringify({method,params})});
+  const body=JSON.stringify({method,params});
+  // Small in-flight draft writes can outlive a reload. Fetch caps keepalive at 64 KiB.
+  const keepalive=method==='draft.save' && new TextEncoder().encode(body).length<=60*1024;
+  const response=await fetch('/api',{method:'POST',keepalive,headers:{'Content-Type':'application/json','X-Yorevia-Token':window.__YOREVIA_TOKEN__},body});
   const data=await response.json() as {result:T;error?:{message:string}};
   if(!response.ok || data.error)throw new Error(data.error?.message || t('本地请求失败'));
   return data.result;
