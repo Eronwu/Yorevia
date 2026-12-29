@@ -11,12 +11,14 @@ from .baidu_oauth import BaiduOAuth
 METHODS = {'status','vault.open','summary','source.add','scan.start','faces.start','job.status','job.cancel',
            'timeline','people','graph','image','asset.detail','asset.date','asset.path','person.rename',
            'person.merge','person.faces','face.split','relationship.add','story.save','stories','export',
+           'draft.list','draft.get','draft.save','draft.discard',
            'biometrics.erase','baidu.connect','baidu.disconnect','baidu.status','baidu.list','baidu.import','baidu.scan_photos','baidu.auth.start','baidu.auth.poll','baidu.auth.cancel'}
 
 
 class Service:
     def __init__(self):
         self.vault: Vault | None = None
+        self.vault_session = None
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='yorevia-index')
         self.jobs: dict[str, dict] = {}
         self.guard = threading.RLock()
@@ -35,6 +37,7 @@ class Service:
         if self.vault:
             self.vault.close()
             self.vault = None
+            self.vault_session = None
 
     def _start(self, operation) -> dict:
         with self.guard:
@@ -66,7 +69,7 @@ class Service:
         p=params or {}
         if method=='status':
             return {'version':'0.1.0-alpha.1','vault':self.vault.summary() if self.vault else None,
-                    'models':model_status(),'transport':'local','telemetry':False}
+                    'vault_session':self.vault_session,'models':model_status(),'transport':'local','telemetry':False}
         if method=='vault.open':
             if self.active and self.jobs[self.active]['status']=='running':
                 raise ValueError('任务运行中，不能切换资料库。')
@@ -81,6 +84,7 @@ class Service:
             if self.vault:
                 self.vault.close()
             self.vault=new_vault
+            self.vault_session=uid()
             self.baidu_oauth.cancel()
             self.baidu=None
             self.baidu_connection_id=None
@@ -187,6 +191,16 @@ class Service:
         if method=='person.faces': return v.person_faces(p['person_id'],p.get('offset',0))
         if method=='face.split': return v.split_face(p['face_id'],p.get('name',''))
         if method=='relationship.add': return v.add_relationship(**p)
+        # All browser tabs share this service. Pin an editor to the open vault,
+        # even if another tab changes vaults while an autosave is pending.
+        if method.startswith('draft.') or (method=='story.save' and ('vault_session' in p or 'draft_id' in p)):
+            if p.get('vault_session') != self.vault_session:
+                raise ValueError('资料库已切换。请复制未保存的文字，然后重新打开原资料库。')
+            p = {key:value for key,value in p.items() if key != 'vault_session'}
+        if method=='draft.list': return v.list_drafts()
+        if method=='draft.get': return v.get_draft(p['draft_id'])
+        if method=='draft.save': return v.save_draft(**p)
+        if method=='draft.discard': return v.discard_draft(**p)
         if method=='story.save': return v.save_story(**p)
         if method=='stories': return v.stories()
         if method=='export': return v.export(p.get('locale'))

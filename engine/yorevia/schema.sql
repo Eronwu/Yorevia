@@ -45,6 +45,19 @@ CREATE TABLE IF NOT EXISTS story_people(
  story_id TEXT NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
  person_id TEXT NOT NULL REFERENCES people(id), PRIMARY KEY(story_id,person_id)
 );
+-- Additive to v1. Unfinished work never participates in timeline queries or exports.
+CREATE TABLE IF NOT EXISTS story_drafts(
+ draft_id TEXT PRIMARY KEY, revision INTEGER NOT NULL, story_id TEXT REFERENCES stories(id),
+ base_updated_at TEXT, title TEXT NOT NULL, body TEXT NOT NULL, happened_at TEXT, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS draft_assets(
+ draft_id TEXT NOT NULL REFERENCES story_drafts(draft_id) ON DELETE CASCADE,
+ asset_id TEXT NOT NULL REFERENCES assets(id), PRIMARY KEY(draft_id,asset_id)
+);
+CREATE TABLE IF NOT EXISTS draft_people(
+ draft_id TEXT NOT NULL REFERENCES story_drafts(draft_id) ON DELETE CASCADE,
+ person_id TEXT NOT NULL REFERENCES people(id), PRIMARY KEY(draft_id,person_id)
+);
 CREATE INDEX IF NOT EXISTS ix_assets_date ON assets(captured_at);
 CREATE INDEX IF NOT EXISTS ix_locations_asset ON locations(asset_id);
 CREATE INDEX IF NOT EXISTS ix_faces_person ON faces(person_id,ignored);

@@ -340,6 +340,10 @@ class Vault:
                     db.execute('UPDATE relationships SET a=?,b=? WHERE id=?',(a,b,row['id']))
             db.execute('INSERT OR IGNORE INTO story_people SELECT story_id,? FROM story_people WHERE person_id=?',(keep,merge))
             db.execute('DELETE FROM story_people WHERE person_id=?',(merge,))
+            db.execute('''UPDATE story_drafts SET revision=revision+1 WHERE draft_id IN
+                          (SELECT draft_id FROM draft_people WHERE person_id=?)''', (merge,))
+            db.execute('INSERT OR IGNORE INTO draft_people SELECT draft_id,? FROM draft_people WHERE person_id=?', (keep,merge))
+            db.execute('DELETE FROM draft_people WHERE person_id=?', (merge,))
             db.execute('DELETE FROM people WHERE id=?',(merge,))
         return {'ok': True}
 
@@ -385,13 +389,90 @@ class Vault:
             db.execute('INSERT INTO relationships VALUES(:id,:a,:b,:label,:start_date,:end_date)',item)
         return item
 
-    def save_story(self, title: str, body: str, happened_at=None, asset_ids=None, person_ids=None, story_id=None) -> dict:
+    def list_drafts(self) -> list:
+        with self.db() as db:
+            return [dict(row) for row in db.execute(
+                'SELECT draft_id,story_id,title,updated_at FROM story_drafts ORDER BY updated_at DESC'
+            )]
+
+    def get_draft(self, draft_id: str) -> dict:
+        with self.db() as db:
+            db.execute('BEGIN')
+            row = db.execute('SELECT * FROM story_drafts WHERE draft_id=?', (draft_id,)).fetchone()
+            if not row:
+                raise ValueError('草稿已变更或移除。请重新打开草稿。')
+            draft = dict(row)
+            draft['asset_ids'] = [r[0] for r in db.execute('SELECT asset_id FROM draft_assets WHERE draft_id=?', (draft_id,))]
+            draft['person_ids'] = [r[0] for r in db.execute('SELECT person_id FROM draft_people WHERE draft_id=?', (draft_id,))]
+            return draft
+
+    @staticmethod
+    def _require_draft(db, draft_id, revision):
+        row = db.execute('SELECT * FROM story_drafts WHERE draft_id=?', (draft_id,)).fetchone()
+        if not row or type(revision) is not int or row['revision'] != revision:
+            raise ValueError('草稿已变更或移除。请重新打开草稿。')
+        return row
+
+    def save_draft(self, title: str, body: str, happened_at=None, asset_ids=None, person_ids=None,
+                   story_id=None, base_updated_at=None, draft_id=None, revision=None) -> dict:
+        # Drafts accept a blank title and preserve whitespace, unlike final stories.
+        if not isinstance(title, str) or not isinstance(body, str) or len(title)>200 or len(body)>200_000:
+            raise ValueError('标题最多 200 字，正文最多 20 万字。')
+        for ids in (asset_ids, person_ids):
+            if ids is not None and (not isinstance(ids, list) or not all(isinstance(i, str) for i in ids)):
+                raise ValueError('草稿引用无效。')
+        if (story_id is None) != (base_updated_at is None):
+            raise ValueError('草稿引用无效。')
+        happened_at = checked_date(happened_at)
+        stamp = datetime.now(timezone.utc).isoformat(timespec='microseconds')
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if draft_id is None:
+                if revision is not None:
+                    raise ValueError('草稿引用无效。')
+                draft_id, revision = uid(), 1
+                db.execute('INSERT INTO story_drafts VALUES(?,?,?,?,?,?,?,?)',
+                           (draft_id, revision, story_id, base_updated_at, title, body, happened_at, stamp))
+            else:
+                row = self._require_draft(db, draft_id, revision)
+                if row['story_id'] != story_id or row['base_updated_at'] != base_updated_at:
+                    raise ValueError('草稿引用无效。')
+                revision += 1
+                db.execute('''UPDATE story_drafts SET title=?,body=?,happened_at=?,updated_at=?,revision=?
+                              WHERE draft_id=?''', (title, body, happened_at, stamp, revision, draft_id))
+                db.execute('DELETE FROM draft_assets WHERE draft_id=?', (draft_id,))
+                db.execute('DELETE FROM draft_people WHERE draft_id=?', (draft_id,))
+            db.executemany('INSERT INTO draft_assets VALUES(?,?)', [(draft_id, a) for a in set(asset_ids or [])])
+            db.executemany('INSERT INTO draft_people VALUES(?,?)', [(draft_id, p) for p in set(person_ids or [])])
+        return {'draft_id': draft_id, 'revision': revision}
+
+    def discard_draft(self, draft_id: str, revision: int) -> dict:
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            self._require_draft(db, draft_id, revision)
+            db.execute('DELETE FROM story_drafts WHERE draft_id=?', (draft_id,))
+        return {'ok': True}
+
+    def save_story(self, title: str, body: str, happened_at=None, asset_ids=None, person_ids=None, story_id=None,
+                   draft_id=None, revision=None, base_updated_at=None, as_copy=False) -> dict:
         if not title.strip() or len(title)>200 or len(body)>200_000:
             raise ValueError('请填写标题；标题最多 200 字，正文最多 20 万字。')
         happened_at=checked_date(happened_at)
-        stamp=now(); story_id=story_id or uid()
+        stamp=datetime.now(timezone.utc).isoformat(timespec='microseconds')
         with self.db() as db:
-            previous=db.execute('SELECT created_at FROM stories WHERE id=?',(story_id,)).fetchone()
+            db.execute('BEGIN IMMEDIATE')
+            if draft_id is not None:
+                row = self._require_draft(db, draft_id, revision)
+                if row['story_id'] != story_id or row['base_updated_at'] != base_updated_at:
+                    raise ValueError('草稿引用无效。')
+                # Cleared only if the story *and* all its references commit.
+                db.execute('DELETE FROM story_drafts WHERE draft_id=?', (draft_id,))
+            if as_copy is True:
+                story_id = None
+            story_id = story_id or uid()
+            previous=db.execute('SELECT created_at,updated_at FROM stories WHERE id=?',(story_id,)).fetchone()
+            if as_copy is not True and base_updated_at is not None and (not previous or previous['updated_at'] != base_updated_at):
+                raise ValueError('故事已在其他窗口更新。请另存为新故事，保留两个版本。')
             db.execute('''INSERT INTO stories VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
                 title=excluded.title,body=excluded.body,happened_at=excluded.happened_at,updated_at=excluded.updated_at''',
                 (story_id,title.strip(),body,happened_at,previous['created_at'] if previous else stamp,stamp))
