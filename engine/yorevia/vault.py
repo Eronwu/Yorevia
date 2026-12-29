@@ -200,7 +200,7 @@ class Vault:
         for key in ('person_id', 'with_person_id'):
             person = filters.get(key)
             if person:
-                terms.append(f'EXISTS(SELECT 1 FROM faces f WHERE f.asset_id={alias}.id AND f.person_id=? AND f.ignored=0)')
+                terms.append(f'{alias}.id IN (SELECT asset_id FROM faces WHERE person_id=? AND ignored=0)')
                 params.append(person)
         kind = filters.get('kind', 'all')
         if kind != 'all':
@@ -359,14 +359,21 @@ class Vault:
         where, params = self._filter(filters)
         period = filters.get('year') not in (None, '', 'all')
         with self.db() as db:
+            if not db.execute('SELECT 1 FROM people LIMIT 1').fetchone():
+                return []
+            # Traverse the compact asset index once, rather than fetching each
+            # asset (and its note body) once per face. Preserve people without
+            # sightings outside a year-specific view, including after erasure.
             rows = db.execute(f'''SELECT p.id,p.name,p.description,
-               count(DISTINCT CASE WHEN {where} THEN a.id END) AS count,
-               min(CASE WHEN {where} THEN a.captured_at END) AS first_seen,
-               max(CASE WHEN {where} THEN a.captured_at END) AS last_seen,
+               coalesce(s.count,0) AS count,s.first_seen,s.last_seen,
                (SELECT f2.id FROM faces f2 WHERE f2.person_id=p.id AND f2.ignored=0 ORDER BY f2.confidence DESC LIMIT 1) AS face_id
-               FROM people p LEFT JOIN faces f ON f.person_id=p.id AND f.ignored=0
-               LEFT JOIN assets a ON a.id=f.asset_id GROUP BY p.id
-               {'HAVING count>0' if period else ''} ORDER BY count DESC,p.created_at''', params*3).fetchall()
+               FROM people p LEFT JOIN (
+                   SELECT f.person_id,count(DISTINCT a.id) AS count,
+                          min(a.captured_at) AS first_seen,max(a.captured_at) AS last_seen
+                   FROM assets a CROSS JOIN faces f ON a.id=f.asset_id
+                   WHERE f.ignored=0 AND {where} GROUP BY f.person_id
+               ) s ON s.person_id=p.id
+               {'WHERE s.count>0' if period else ''} ORDER BY count DESC,p.created_at,p.id''', params).fetchall()
             return [dict(r) for r in rows]
 
     def rename_person(self, person_id: str, name: str, description: str = '') -> dict:
@@ -431,14 +438,22 @@ class Vault:
     def graph(self, **filters) -> dict:
         where, params = self._filter(filters)
         focus = filters.get('focus_id')
+        nodes = self.people(**filters)
+        if filters.get('auto_focus') and not any(p['id'] == focus for p in nodes):
+            focus = nodes[0]['id'] if nodes else None
+        if not nodes and filters.get('auto_focus'):
+            return {'nodes': [], 'edges': [], 'relationships': []}
+        pairs = 'f1.person_id < f2.person_id'
         if focus:
             # A person's complete list must not depend on the 300 strongest global pairs.
-            where += ' AND (f1.person_id=? OR f2.person_id=?)'
-            params.extend([focus, focus])
+            pairs = 'f1.person_id <> f2.person_id'
+            where += ' AND f1.person_id=?'
+            params.append(focus)
         with self.db() as db:
-            edges = [dict(r) for r in db.execute(f'''SELECT f1.person_id AS a,f2.person_id AS b,count(DISTINCT a.id) AS count,
+            edges = [dict(r) for r in db.execute(f'''SELECT min(f1.person_id,f2.person_id) AS a,
+                max(f1.person_id,f2.person_id) AS b,count(DISTINCT a.id) AS count,
                 min(a.captured_at) AS first_seen, max(a.captured_at) AS last_seen
-                FROM faces f1 JOIN faces f2 ON f1.asset_id=f2.asset_id AND f1.person_id<f2.person_id
+                FROM faces f1 JOIN faces f2 ON f1.asset_id=f2.asset_id AND {pairs}
                 JOIN assets a ON a.id=f1.asset_id WHERE f1.ignored=0 AND f2.ignored=0 AND {where}
                 GROUP BY f1.person_id,f2.person_id ORDER BY count DESC,f1.person_id,f2.person_id
                 {'' if focus else 'LIMIT 300'}''',params)]
@@ -449,7 +464,7 @@ class Vault:
         if year not in (None,'','all','unknown'):
             relation = [r for r in relation if (not r['start_date'] or r['start_date'][:4]<=str(year))
                         and (not r['end_date'] or r['end_date'][:4]>=str(year))]
-        return {'nodes': self.people(**filters), 'edges': edges, 'relationships': relation}
+        return {'nodes': nodes, 'edges': edges, 'relationships': relation}
 
     def add_relationship(self, a: str, b: str, label: str, start_date=None, end_date=None) -> dict:
         start_date,end_date=checked_date(start_date),checked_date(end_date)

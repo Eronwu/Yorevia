@@ -159,3 +159,18 @@ def test_story_index_is_filtered_and_cover_is_opt_in(library):
     assert story['asset_ids']==['text','p01','older']
     assert story['person_ids']==['a','c']
     assert library.stories(story_id='missing')==[]
+
+
+def test_auto_focus_matches_year_and_avoids_unrelated_edges(library):
+    graph = library.graph(auto_focus=True, focus_id='c', year='2011')
+    assert graph['nodes'][0]['id'] == 'a'
+    assert {p['id'] for p in graph['nodes']} == {'a','b'}
+    assert [p['count'] for p in graph['nodes']] == [1,1]
+    assert len(graph['edges']) == 1
+    assert graph['edges'][0]['count'] == 1
+    assert library.graph(auto_focus=True,year='2000')['nodes']==[]
+    assert library.people()[0]['count']==2
+    assert library.people(year='2021',person_id='a')[0]['count']==1
+    library.erase_biometrics()
+    assert all(not person['count'] for person in library.people())
+    assert library.people(year='2011')==[]

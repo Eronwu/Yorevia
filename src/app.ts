@@ -259,11 +259,11 @@ async function refresh(){
       resetFilters();imageCache.clear();state.lastJob=null;
       graphFocus=undefined;graphLayer='all';state.graph=null;storyYear='all';storyQuery='';
     }
-    const peopleRequest=rpc<Person[]>('people',{year:state.view==='stories'?'all':state.year,...vaultScope(session)});
-    const graphRequest=state.view==='people'?peopleRequest.then(nodes=>{
-      const focus=nodes.find(p=>p.id===graphFocus)??nodes[0];
-      return rpc<Graph>('graph',{year:state.year,focus_id:focus?.id,...vaultScope(session)});
-    }):Promise.resolve(state.graph);
+    const graphRequest=state.view==='people'?
+      rpc<Graph>('graph',{year:state.year,focus_id:graphFocus,auto_focus:true,...vaultScope(session)}):Promise.resolve(null);
+    const peopleRequest=state.view==='people'?graphRequest.then(g=>g?.nodes??[]):
+      state.view==='settings'?Promise.resolve([]):
+      rpc<Person[]>('people',{year:state.view==='stories'?'all':state.year,...vaultScope(session)});
     const [people,timeline,graph,stories,drafts]=await Promise.all([
       peopleRequest,
       state.view==='timeline'?fetchTimeline(session):Promise.resolve(state.timeline),

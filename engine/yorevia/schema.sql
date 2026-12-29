@@ -63,4 +63,8 @@ CREATE INDEX IF NOT EXISTS ix_locations_asset ON locations(asset_id);
 CREATE INDEX IF NOT EXISTS ix_faces_person ON faces(person_id,ignored);
 CREATE INDEX IF NOT EXISTS ix_faces_asset ON faces(asset_id,ignored);
 CREATE INDEX IF NOT EXISTS ix_story_assets_asset ON story_assets(asset_id);
+-- Cover the graph's asset-to-person join without reading full notes or embeddings.
+CREATE INDEX IF NOT EXISTS ix_assets_id_date ON assets(id,captured_at);
+CREATE INDEX IF NOT EXISTS ix_faces_active_asset ON faces(asset_id,person_id) WHERE ignored=0;
+CREATE INDEX IF NOT EXISTS ix_faces_active_person ON faces(person_id,confidence DESC,id) WHERE ignored=0;
 PRAGMA user_version=1;

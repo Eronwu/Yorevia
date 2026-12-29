@@ -77,7 +77,8 @@ export async function demoCall<T>(method:string,p:Record<string,unknown>):Promis
   else if(method==='timeline')result=demoTimeline(records,p);
   else if(method==='people')result=nodes;
   else if(method==='graph'){
-    const relevant=(a:string,b:string)=>!p.focus_id||p.focus_id===a||p.focus_id===b;
+    const focus=p.auto_focus&&!nodes.some(n=>n.id===p.focus_id)?nodes[0]?.id:p.focus_id;
+    const relevant=(a:string,b:string)=>!focus||focus===a||focus===b;
     const edges:Graph['edges']=[];
     for(const a of demoPeople)for(const b of demoPeople) {
       if(a.id>=b.id||!relevant(a.id,b.id))continue;
