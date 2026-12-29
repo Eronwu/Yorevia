@@ -16,6 +16,7 @@ Choose a folder of photos, videos, or text files and build a life timeline witho
 
 - **Life timeline:** Browse by year and month, search stories, and see which dates are estimated.
 - **People and relationships:** Opt in to on-device face grouping, correct groups by hand, and distinguish photo co-occurrence from relationships you confirm.
+- **Recoverable writing.** The Web editor saves unfinished work inside the active vault. Resume from the timeline or Stories. Drafts stay out of portable exports.
 - **Your files stay yours:** No account, telemetry, or upload for local workflows. Export a portable ZIP with Markdown, JSON, thumbnails, and an offline HTML storybook.
 
 ## Run Yorevia in your browser
@@ -36,6 +37,10 @@ python scripts/launch_local_web.py
 On Linux, the [local Web guide](docs/LOCAL-WEB.md) explains how to add a clickable application shortcut and optional login startup. macOS and Windows use the local browser workflow from source; the project is no longer producing standalone Mac or Windows installers. Historical desktop code and [test records](docs/NATIVE-VALIDATION-2026-11-15.md) are retained for reference, not as current release instructions.
 
 Optional **Baidu Netdisk** indexes supported cloud photos recursively under a selected folder and fetches previews only as needed, without bulk-downloading originals. This preview does not persist your Baidu sign-in. Real provider acceptance is separate from simulated test results.
+
+## Updating to 0.1.1-alpha.1
+
+Save your work, stop the previous local service and back up the closed vault before updating. Closing a tab leaves the service running. Load the matching frontend and engine together, then restart the service. The [Web guide](docs/LOCAL-WEB.md) covers first use, recovery and what happens if two tabs edit the same story.
 
 ## Develop
 

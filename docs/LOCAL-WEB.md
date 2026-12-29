@@ -22,6 +22,20 @@ If a bundle already contains `dist/`, the Node steps are optional for running th
 
 To test the service directly on a separate profile, use `python scripts/preview.py --local-web --profile /absolute/path/to/private-profile --port 0 --no-open` and browse the address printed. Never port-forward this profile or reuse a real vault for a development test. The default developer-preview workflow has not been changed.
 
+## First use and story recovery
+
+1. Choose where to store the vault. A new vault uses a YoreviaVault subfolder. To reopen an existing one, choose the folder containing vault.json.
+2. Choose a different folder containing original photos, videos or notes. Yorevia indexes subfolders read-only. You can also write without a source. Face grouping requires a separate choice.
+3. Type a story and wait for “Draft saved in this vault”. Esc, the close button and clicking outside offer choices to keep, discard or continue. A draft may have a blank title. A finished story needs a title.
+4. Reopen the latest draft on the timeline or see all drafts in Stories. Saving the story and removing that draft are a single transaction. Discarding a draft leaves the saved version unchanged.
+5. If a different window changed the story, use “Save as a new story” to keep both. If another tab switched vaults, copy any unsaved text before reopening the original vault. Each tab uses the same local service.
+
+Allow time for autosave to finish before stopping the service. A power loss, a full disk or a forced exit during a pending write may lose the most recent edits. Copy unsaved text somewhere safe if a write fails. Drafts live in the unencrypted database, separate from the export snapshot. The offline visual demo and historical desktop build do not provide this Web recovery workflow.
+
+## Upgrade an existing installation
+
+Save your work, stop the **service** and back up the entire closed vault and the original files separately. Install the new Web assets and Python service together. Rebuild from source if needed, then restart. The engine adds draft tables to v1 vaults on opening. Keep a backup from before the upgrade and avoid older writers on an upgraded vault.
+
 ## Platform limits
 
 The Linux shortcut and browser workflow are the target of this preview. The Web server and macOS chooser path are portable source, not an installed or signed macOS application. A macOS click-to-start or sign-in launcher, macOS Keychain carryover, Safari acceptance, Windows shortcuts and existing personal vault/real Baidu account acceptance require separate validation. The preview neither migrates credentials nor uses the cloud computer as a data host.

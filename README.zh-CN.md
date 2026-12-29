@@ -12,7 +12,7 @@ Local-first · Open source · Your memories, your files
 
 ![Yorevia 人生长廊 — 虚构示例](docs/screenshots/timeline-demo.png)
 
-> **0.1 Alpha：本地网页版是默认方式。** 不再构建或发布独立 macOS / Windows 安装包；既有原生源码与历史验证记录保留。
+> **0.1.1-alpha.1 默认使用本地网页版。** 不再构建或发布独立 macOS / Windows 安装包；既有原生源码与历史验证记录保留。
 
 ## 一个不要求你从空白页开始的人生档案
 
@@ -30,7 +30,7 @@ Local-first · Open source · Your memories, your files
 | 时间来源 | EXIF 原始拍摄时间优先；文件名日期明确标记为推测；不把文件修改时间当成事件日期 |
 | 同行的人 | YuNet + SFace 本地检测/特征/保守归类，命名、合并、单张人像拆分 |
 | 时光人物图谱 | 随年份筛选人物，区分自动同框证据和人工真实关系；画布最多显示 24 人 |
-| 故事手记 | 纯文字故事也可以存在；可绑定照片和人物；保留原文，不让模型自动改写 |
+| 故事手记 | 支持纯文字故事、照片引用和人物关联。网页版自动保存本地草稿，可在重启后继续写 |
 | 导出 | ZIP 内含 Markdown、JSON、缩略图和可离线阅读/打印的 HTML 故事册 |
 | 隐私控制 | 不上传、不遥测、不自动下载模型；人像分析需确认；可以删除人脸特征和头像缓存 |
 
@@ -66,6 +66,10 @@ python scripts/launch_local_web.py
 
 如果 PowerShell 不允许激活虚拟环境，可用 `.venv\Scripts\python.exe` 直接执行 Python 命令，无需改系统策略。Linux 可在一次配置后通过应用菜单或登录自启打开，见[使用指南](docs/LOCAL-WEB.md)。macOS 和 Windows 暂不提供新的独立安装包。百度网盘登录暂不跨重启保留，真实网盘与浏览器验收状态以检测记录为准。
 
+### 从旧版本升级
+
+先保存手头的内容，停止旧版后台服务，备份整个资料库和原件。只关浏览器标签页，服务仍会运行。用同一版本的网页文件和 Python 引擎重新启动。首次打开旧库时，程序自动添加草稿表。草稿不随故事导出。详见[试用说明](docs/本地网页版-试用说明.md)。
+
 ### 开启真实本地人像分析
 
 第一次准备源码开发环境时显式获取官方模型；运行中的应用不会下载或上传资料：
@@ -94,6 +98,8 @@ npm test
 python -m pytest -q
 # 可选：已安装 Playwright 和 Chromium 后，执行真实界面 + Python 服务测试
 python scripts/check_local_web_browser.py
+python scripts/check_story_browser.py
+python scripts/check_web_layout.py
 ```
 
 真实模型测试缺少权重时会明确跳过；可用 `YOREVIA_REQUIRE_MODELS=1` 要求模型可运行。测试中的伪造向量仅用于验证聚类流程，不表示真人识别效果。

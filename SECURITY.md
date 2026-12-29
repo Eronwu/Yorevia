@@ -5,7 +5,8 @@ Yorevia 当前是未完成发行验收的 Alpha。请先使用少量可备份、
 ## 默认数据行为
 
 - 原始文件只读：索引、缩略图和人脸裁切写到用户选择的资料库。
-- 桌面模式无 HTTP 服务；通过本地子进程的私有 stdin/stdout 交互。
+- 默认本地网页版的服务只监听 127.0.0.1。通过系统对话框授权文件夹，配置文件保存上次打开的资料库路径。
+- 本地网页把未完成的草稿存放在资料库中。草稿不进入故事导出包。丢弃草稿执行逻辑删除，旧备份或数据库历史页可能保留内容。
 - 无账号、遥测、远程字体、在线人脸检索、自动模型下载或远程地理编码。
 - 人脸分析需要点击确认。模型只给出本地相似性分组，不给出真人身份，不分析敏感人口属性。
 - 原始文件夹可自行在其他软件同步；这些软件的云上传策略不由 Yorevia 控制。
@@ -16,7 +17,7 @@ Yorevia 当前是未完成发行验收的 Alpha。请先使用少量可备份、
 
 **不支持活动数据库的多端同步。** 将活动资料库放在网盘/NAS 并由多台机器打开可能损坏数据。进程锁只解决单机常规重复打开，不是跨设备协作锁。
 
-**完整备份需先关闭应用。** 复制整个资料库，并另行备份原件。当前导出是便携阅读快照，不包含嵌入向量、原片和所有内部状态，也没有完整导入恢复功能。
+**完整备份需先停止本地服务。** 关闭浏览器标签页后服务仍在运行。 复制整个资料库，并另行备份原件。当前导出是便携阅读快照，不包含嵌入向量、原片和所有内部状态，也没有完整导入恢复功能。
 
 **删除人像特征是逻辑删除。** 会删除记录和头像缓存，但不能保证 SSD、SQLite 历史页、系统快照、导出和旧备份中的物理擦除。人物名字、手写关系与故事会保留。
 
@@ -36,4 +37,4 @@ Yorevia 当前是未完成发行验收的 Alpha。请先使用少量可备份、
 
 ## Optional Baidu developer source
 
-Explicitly connecting Baidu accesses Baidu APIs/downloads directly and downloads only selected files into a dedicated local source directory. Session access tokens are not persisted. Do not submit app secrets, user tokens or private downloaded files to this repository. Public OAuth sign-in is not deployed. See [Baidu integration boundaries](docs/BAIDU-NETDISK.md).
+The local Web app requests Baidu folder listings and on-demand photo previews after you connect. Indexed metadata persists in the local vault. The separate legacy import flow downloads selected originals to a local source directory. Session access tokens are not persisted. Do not submit app secrets, user tokens or private downloaded files to this repository. Public OAuth sign-in is not deployed. See [Baidu integration boundaries](docs/BAIDU-NETDISK.md).
