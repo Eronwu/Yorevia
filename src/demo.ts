@@ -71,13 +71,20 @@ export async function demoCall<T>(method:string,p:Record<string,unknown>):Promis
   let result:unknown;
   const year=String(p.year??'all');
   const records=demoAssets.filter(a=>year==='all'||(year==='unknown'?!a.captured_at:a.captured_at?.startsWith(year)));
-  const nodes=demoPeople.map(person=>({...person,...demoDates(records.filter(a=>a.people.includes(person)))}))
-    .filter(person=>person.count>0).sort((a,b)=>b.count-a.count);
+  const people=demoPeople.map(person=>({...person,...demoDates(records.filter(a=>a.people.includes(person)))}))
+    .sort((a,b)=>b.count-a.count);
+  const seen=people.filter(person=>person.count>0);
   if(method==='status')result={version:'0.2.0-alpha.1',vault:demoSummary,models:{installed:false,missing:[],engine:'演示模式'},telemetry:false};
   else if(method==='summary')result=demoSummary;
   else if(method==='timeline')result=demoTimeline(records,p);
-  else if(method==='people')result=nodes;
+  else if(method==='people')result=seen;
   else if(method==='graph'){
+    const dated=year!=='all'&&year!=='unknown';
+    const labels=demoRelations.filter(r=>!dated||
+      ((!r.start_date||r.start_date.slice(0,4)<=year)&&(!r.end_date||r.end_date.slice(0,4)>=year)));
+    const recorded=new Set(labels.filter(r=>r.start_date||r.end_date).flatMap(r=>[r.a,r.b]));
+    const nodes=dated?people.filter(person=>person.count||recorded.has(person.id)):seen;
+    const visible=new Set(nodes.map(person=>person.id));
     const focus=p.auto_focus&&!nodes.some(n=>n.id===p.focus_id)?nodes[0]?.id:p.focus_id;
     const relevant=(a:string,b:string)=>!focus||focus===a||focus===b;
     const edges:Graph['edges']=[];
@@ -86,8 +93,7 @@ export async function demoCall<T>(method:string,p:Record<string,unknown>):Promis
       const shared=records.filter(item=>item.people.includes(a)&&item.people.includes(b));
       if(shared.length)edges.push({a:a.id,b:b.id,...demoDates(shared)});
     }
-    const relationships=demoRelations.filter(r=>relevant(r.a,r.b)&&(year==='all'||year==='unknown'||
-      ((!r.start_date||r.start_date.slice(0,4)<=year)&&(!r.end_date||r.end_date.slice(0,4)>=year))));
+    const relationships=labels.filter(r=>relevant(r.a,r.b)&&visible.has(r.a)&&visible.has(r.b));
     result={nodes,edges,relationships} satisfies Graph;
   }else if(method==='stories')result=demoStories.filter(s=>!p.story_id||s.id===p.story_id).map(s=>({...s,cover_id:s.asset_ids[0]}));
   else if(method==='image')result={data:landscape(String(p.asset_id))};

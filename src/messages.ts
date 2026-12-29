@@ -1,6 +1,8 @@
 // Local, app-owned interface strings only. Never apply to user-authored content.
 export const english:Record<string,string>={
   "本示例只使用虚构内容。导入资料、写故事和导出需要启动本地网页版。": "The demo uses fictional content. Start the local web app to import memories, write stories or export your work.",
+  "当前范围内没有影像": "No images in this period",
+  "关系已保存，已切换到全部时光查看。": "Relationship saved. Showing all years to include it.",
   "收起导入摘要": "Dismiss import summary",
   "全库有 {count} 份日期待确认": "Undated items in vault · {count}",
   "查看导入异常": "Review import issues",

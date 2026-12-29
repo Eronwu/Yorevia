@@ -174,3 +174,25 @@ def test_auto_focus_matches_year_and_avoids_unrelated_edges(library):
     library.erase_biometrics()
     assert all(not person['count'] for person in library.people())
     assert library.people(year='2011')==[]
+
+
+def test_graph_keeps_dated_relationships_without_inventing_sightings(library):
+    link = library.add_relationship('a', 'c', '队友', '2011-09-01', '2014-05-31')
+    library.add_relationship('a', 'b', '无日期')
+    graph = library.graph(year='2011', auto_focus=True, focus_id='c')
+    assert graph['relationships'] == [link]
+    assert not graph['edges']
+    person = next(p for p in graph['nodes'] if p['id'] == 'c')
+    assert not person['count'] and not person['first_seen'] and not person['last_seen']
+    assert {p['id'] for p in library.people(year='2011')} == {'a', 'b'}
+    assert library.timeline(person_id='a', with_person_id='c', year='2011')['total'] == 0
+    for year in ('2012', '2014'):
+        graph = library.graph(year=year, auto_focus=True, focus_id='a')
+        assert graph['relationships'] == [link]
+        assert {p['id'] for p in graph['nodes']} == {'a', 'c'}
+        assert all(not p['count'] for p in graph['nodes'])
+        assert not graph['edges']
+    assert not library.graph(year='2015')['nodes']
+    library.erase_biometrics()
+    assert not library.people(year='2011')
+    assert library.graph(year='2011', focus_id='a')['relationships'] == [link]

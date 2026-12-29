@@ -143,3 +143,16 @@ test('story search covers people and prose, keeps undated entries and escapes al
   assert.equal(storyResults(stories,people,'2014','sailing').count,0);
   assert.equal(storyResults(stories,people,'2014','camel').count,1);
 });
+
+test('a recorded relationship is still visible in a year without a shared photo', async()=>{
+  const graph=await demoCall('graph',{focus_id:'person0',auto_focus:true,year:'2020'});
+  assert.equal(graph.edges.length,0);
+  assert.deepEqual(graph.relationships.map(link=>link.label),['摄影社伙伴']);
+  const center=graph.nodes.find(person=>person.id==='person0');
+  assert.equal(center.count,0);
+  const html=graphExplorer(graph,center,'all',true);
+  assert.match(html,/摄影社伙伴/);
+  assert.doesNotMatch(html,/data-companion|data-filter-person=/);
+  const seen=await demoCall('people',{year:'2020'});
+  assert.ok(!seen.some(person=>person.id===center.id));
+});

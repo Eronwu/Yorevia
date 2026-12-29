@@ -178,7 +178,7 @@ function peoplePage(){
   if(!g||!center)return title+(state.summary?.people?
     empty(t('这一段时光没有人像记录'),t('请切换年份查看其他人物。')):
     empty(t('还没有归类的人像'),t('先连接照片目录，再同意本地人像分析。不会查询陌生人身份，也不会自动推断你们的真实关系。')));
-  return title+graphExplorer(g,center,graphLayer,!isDemo&&!isDesktop);
+  return title+graphExplorer(g,center,graphLayer,!isDemo&&!isDesktop,(state.summary?.people??0)>1);
 }
 async function focusPerson(id:string,fromSelect=false){
   if(modal.open)modal.close();
@@ -471,7 +471,20 @@ async function relate(id:string,link?:Graph['relationships'][number]){
     const values={...scope,label:data.get('label'),start_date:data.get('start')||null,end_date:data.get('end')||null};
     if(link)await rpc('relationship.revise',{...values,previous:link});
     else await rpc('relationship.add',{...values,a:id,b:data.get('b')});
-    if(state.view==='people')graphLayer='all';
+    if(state.view==='people'){
+      graphLayer='all';
+      // A save outside the selected year should still reveal the new record.
+      const {year,people}=state;
+      const {start_date:start,end_date:end}=values;
+      const peer=link?(graphFocus===link.a?link.b:link.a):data.get('b');
+      const seen=people.some(p=>p.id===peer&&p.count>0)&&people.some(p=>p.id===graphFocus&&p.count>0);
+      const visible=year==='all'||(year==='unknown'||(!start&&!end)?seen:
+        (!start||String(start).slice(0,4)<=year)&&(!end||String(end).slice(0,4)>=year));
+      if(!visible){
+        resetFilters();
+        toast(t('关系已保存，已切换到全部时光查看。'));
+      }
+    }
   });
   const remove=modal.querySelector<HTMLButtonElement>('[data-remove-link]');
   if(link&&remove)remove.onclick=async()=>{

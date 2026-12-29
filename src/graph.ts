@@ -74,6 +74,7 @@ function peerRow(center:Person,{person,evidence,labels}:Neighbor,editable:boolea
     ${evidence?`<button class="shared-memories" data-filter-person="${e(center.id)}" data-companion="${e(person.id)}">
       ${e(t('查看 {count} 张同框照片',{count:evidence.count}))}${icon('arrow')}</button>`:''}
     ${years?`<small>${e(years)}</small>`:''}
+    ${!person.count?`<small>${e(t('当前范围内没有影像'))}</small>`:''}
     ${labels.map(r=>{
       const dates=r.start_date||r.end_date?`${r.start_date||'…'} – ${r.end_date||'…'}`:'';
       return `<div class="manual-label"><strong>${e(r.label)}</strong>
@@ -84,7 +85,7 @@ function peerRow(center:Person,{person,evidence,labels}:Neighbor,editable:boolea
   </li>`;
 }
 
-export function graphExplorer(g:Graph,center:Person,layer:GraphLayer,editable:boolean) {
+export function graphExplorer(g:Graph,center:Person,layer:GraphLayer,editable:boolean,canRecord=g.nodes.length>1) {
   const peers=graphNeighbors(g,center.id,layer);
   const options:[GraphLayer,string][]=[['all',t('全部')],['shared',t('同框证据')],['manual',t('手动关系')]];
   return `<section class="graph-explorer">
@@ -109,8 +110,9 @@ export function graphExplorer(g:Graph,center:Person,layer:GraphLayer,editable:bo
         <header>
           <button class="center-profile" data-person="${e(center.id)}">${e(personName(center))}${icon('arrow')}</button>
           <div class="center-actions">
-            <button class="text-button" data-filter-person="${e(center.id)}">${e(t('查看相关时光'))}</button>
-            ${editable&&g.nodes.length>1?`<button class="text-button" data-relate="${e(center.id)}">${icon('plus')}${e(t('记录关系'))}</button>`:''}
+            ${center.count?`<button class="text-button" data-filter-person="${e(center.id)}">${e(t('查看相关时光'))}</button>`:
+              `<small>${e(t('当前范围内没有影像'))}</small>`}
+            ${editable&&canRecord?`<button class="text-button" data-relate="${e(center.id)}">${icon('plus')}${e(t('记录关系'))}</button>`:''}
           </div>
         </header>
         ${peers.length>8?`<p class="hint">${e(t('图中展示 8 人，下方列出全部 {count} 人。',{count:peers.length}))}</p>`:''}
