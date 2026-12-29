@@ -115,6 +115,11 @@ def main():
                 demo.set_content(html_document(True))
                 demo.locator('.memory-card').first.wait_for()
                 assert demo.locator('[data-action="exit-demo"]').count() == 0
+                demo.locator('.nav-main [data-view=stories]').click()
+                demo.locator('.story-card').first.click()
+                assert demo.locator('#modal textarea').is_disabled()
+                demo.keyboard.press('Escape')
+                demo.locator('#modal').wait_for(state='hidden',timeout=5000)
                 browser.close()
             assert not errors, errors
             assert not unexpected_requests, unexpected_requests

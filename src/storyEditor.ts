@@ -211,6 +211,7 @@ export function openStoryEditor({modal, session, people, assetIds, story, draft,
   }
   function requestClose() {
     if (busy || question.open) return;
+    if (isDemo) {exit();return;}
     if (conflict || ref || writing || JSON.stringify(values()) !== original) question.showModal();
     else exit();
   }
