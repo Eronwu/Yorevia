@@ -13,6 +13,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'engine'))
 from yorevia.vault import Vault
 from yorevia import backup
+from yorevia.media import hash_file
 
 
 def run(count: int, width: int, height: int, flat: bool, round_trip: bool):
@@ -64,9 +65,25 @@ def run(count: int, width: int, height: int, flat: bool, round_trip: bool):
                     sample=copy.timeline()['items'][0]['id']
                     assert copy.asset_path(sample).is_relative_to(copy.root.parent/'Originals')
                     assert copy.image(asset_id=sample)['data']
+                    # Re-read the published destination independently of the
+                    # backup reader. Keep this assurance pass out of restore time.
+                    checked_items=0
+                    with copy.db() as db:
+                        assert db.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
+                        assert not db.execute('PRAGMA foreign_key_check').fetchall()
+                        for folder,rel,key,thumb in db.execute('''SELECT s.root,l.relative_path,a.id,a.thumb
+                              FROM locations l JOIN assets a ON a.id=l.asset_id
+                              JOIN sources s ON s.id=l.source_id WHERE l.available=1'''):
+                            original=Path(folder)/rel
+                            assert original.is_relative_to(copy.root.parent/'Originals')
+                            assert hash_file(original)==key
+                            assert (copy.root/'thumbs'/thumb).read_bytes()==(vault.root/'thumbs'/thumb).read_bytes()
+                            checked_items+=1
+                    assert checked_items==count
                 print(json.dumps(dict(files=record['files'],bytes=record['bytes'],
                       backup_and_check_s=round(copied-started,2),verify_s=round(checked-copied,2),
-                      restore_s=round(finished-checked,2))),flush=True)
+                      restore_s=round(finished-checked,2),reread_pairs=checked_items,
+                      reread_s=round(perf_counter()-finished,2))),flush=True)
 
 
 if __name__=='__main__':

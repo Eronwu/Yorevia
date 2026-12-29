@@ -70,6 +70,7 @@ def journey(browser,base,include,screenshots,errors):
         page.locator('[data-action=last-backup]').click()
         dialog.locator('[data-action=restore-copy]').click()
         expect(dialog.locator('#modal-title')).to_have_text('恢复副本已就绪')
+        layout('restore')
         assert not (profile/'settings.json').exists()
         dialog.locator('[data-action=open-restored]').click()
         expect(page.locator('.memory-card')).to_have_count(60)
