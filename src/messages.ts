@@ -1,5 +1,7 @@
 // Local, app-owned interface strings only. Never apply to user-authored content.
 export const english:Record<string,string>={
+  "正在读取已有人像分组": "Reading existing face assignments",
+  "原件内容已变化，请重新扫描后再分析人像。": "The original file changed. Rescan its folder before analyzing faces.",
   "资料库标识或数据库缺失、损坏。请检查磁盘，或从完整备份恢复到新位置。": "The library identity or database is missing or damaged. Check your drive or restore a complete backup in a new location.",
   "查看全部 {count} 人": "View all {count} people",
   "「{name}」上次已检查 {count} 份，已收录的资料会保留。": "“{name}” · {count} checked on the last scan. Indexed items are safe.",

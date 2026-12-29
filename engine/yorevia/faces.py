@@ -1,6 +1,10 @@
 """Optional local YuNet/SFace engine. No network calls, identity lookup, or demographics."""
 from __future__ import annotations
+from datetime import datetime, timezone
+from heapq import nlargest
+from uuid import uuid4
 import hashlib
+import sqlite3
 import json
 import sys
 from pathlib import Path
@@ -37,8 +41,8 @@ def candidate(vector, prototypes: dict, excluded: set | None = None,
     """Conservative heuristic, not a calibrated probability or biometric guarantee."""
     import numpy as np
     excluded = excluded or set()
-    scored = sorted(((float(np.dot(vector, p)), key) for key, p in prototypes.items()
-                     if key not in excluded and len(vector) == len(p)), reverse=True)
+    scored = nlargest(2, ((float(np.dot(vector, p)), key) for key, p in prototypes.items()
+                     if key not in excluded and len(vector) == len(p)))
     if not scored or scored[0][0] < threshold:
         return None
     if len(scored) > 1 and scored[0][0] - scored[1][0] < margin:
@@ -83,3 +87,111 @@ class FaceEngine:
                            'embedding': vector, 'confidence': float(face[-1]),
                            'crop': cv2.cvtColor(aligned, cv2.COLOR_BGR2RGB)})
         return result
+
+
+def _membership(db, cancelled):
+    """Read each active vector once, including corrections made since the last job."""
+    import numpy as np
+    totals={}
+    for index,(person,raw) in enumerate(db.execute('SELECT person_id,embedding FROM faces WHERE ignored=0')):
+        if index%256==0 and cancelled():
+            raise InterruptedError
+        vector=np.frombuffer(raw,dtype='<f4')
+        if person in totals:
+            totals[person]+=vector
+        else:
+            totals[person]=vector.copy()
+    # Unit-normalizing a sum gives the same direction as normalizing its mean.
+    return totals,{person:normalize(total) for person,total in totals.items()}
+
+
+def _assign(db, directory, asset, detections, totals, centers, cancelled):
+    """Commit the photo before changing the in-memory matching state."""
+    import numpy as np
+    from PIL import Image
+    from .media import write_jpeg
+    sums,updates={},{}
+    used=set()
+    outputs=[]
+    committed=False
+    try:
+        with db:
+            for detection in detections:
+                if cancelled():
+                    raise InterruptedError
+                vector=np.asarray(detection['embedding'],dtype='<f4').reshape(-1)
+                person=candidate(vector,centers,used)
+                if person is None:
+                    person=uuid4().hex
+                    created=datetime.now(timezone.utc).isoformat(timespec='seconds')
+                    db.execute("INSERT INTO people VALUES(?,'','',?)",(person,created))
+                # Only one crop per group in a frame. Other detections cannot
+                # use a still-uncommitted change to this person's center.
+                used.add(person)
+                sums[person]=totals[person]+vector if person in totals else vector.copy()
+                updates[person]=normalize(sums[person])
+                face=uuid4().hex
+                path=directory/f'{face}.jpg'
+                outputs.append(path)
+                write_jpeg(Image.fromarray(detection['crop']),path,(160,160))
+                db.execute('INSERT INTO faces VALUES(?,?,?,?,?,?,?,0,0)',
+                           (face,asset,person,detection['box'],vector.tobytes(),path.name,detection['confidence']))
+            if cancelled():
+                raise InterruptedError
+            db.execute("UPDATE assets SET face_status='done' WHERE id=?",(asset,))
+        committed=True
+    finally:
+        if not committed:
+            for path in outputs:
+                path.unlink(missing_ok=True)
+                path.with_suffix('.tmp').unlink(missing_ok=True)
+    totals.update(sums)
+    centers.update(updates)
+    return len(updates)
+
+
+def analyze(vault, progress, cancelled, engine=None):
+    from .media import file_signature, hash_file
+    engine=engine or FaceEngine()
+    result=dict(faces=0,processed=0,errors=[],error_count=0,cancelled=False)
+    with vault.db() as db:
+        # Snapshot the IDs in a connection-local table. Page through that list
+        # without keeping a main-database read transaction open during inference.
+        db.execute("""CREATE TEMP TABLE pending_photos AS SELECT a.id FROM assets a
+                      WHERE a.kind='photo' AND a.face_status<>'done'
+                      AND EXISTS(SELECT 1 FROM locations l WHERE l.asset_id=a.id AND l.available=1)
+                      ORDER BY a.captured_at,a.id""")
+        total=db.execute('SELECT count(*) FROM pending_photos').fetchone()[0]
+        if not total:
+            return result
+        progress(0,total,'正在读取已有人像分组')
+        try:
+            totals,centers=_membership(db,cancelled)
+            while result['processed']<total:
+                rows=db.execute('SELECT id FROM pending_photos WHERE rowid>? ORDER BY rowid LIMIT 128',
+                                (result['processed'],)).fetchall()
+                for asset, in rows:
+                    if cancelled():
+                        raise InterruptedError
+                    try:
+                        path=vault._asset_path(db,asset)
+                        before=file_signature(path.stat(follow_symlinks=False))
+                        if hash_file(path,cancelled)!=asset:
+                            raise ValueError('原件内容已变化，请重新扫描后再分析人像。')
+                        detections=engine.detect(path)
+                        if file_signature(path.stat(follow_symlinks=False))!=before:
+                            raise ValueError('原件内容已变化，请重新扫描后再分析人像。')
+                        result['faces']+=_assign(db,vault.root/'faces',asset,detections,totals,centers,cancelled)
+                    except (InterruptedError,MemoryError,sqlite3.Error):
+                        raise
+                    except Exception as exc:
+                        result['error_count']+=1
+                        if len(result['errors'])<100:
+                            result['errors'].append({'asset_id':asset,'message':str(exc)[:300]})
+                        with db:
+                            db.execute("UPDATE assets SET face_status='error' WHERE id=?",(asset,))
+                    result['processed']+=1
+                    progress(result['processed'],total,'本地人像归类')
+        except InterruptedError:
+            result['cancelled']=True
+    return result

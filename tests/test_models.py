@@ -15,3 +15,11 @@ def test_real_models_initialise_and_run(tmp_path):
     vector=engine.recognizer.feature(np.full((112,112,3),128,dtype=np.uint8))
     assert vector.size==128
     assert np.isfinite(vector).all()
+    # Exercise the real loader through a vault, including content validation.
+    from contextlib import closing
+    from yorevia.vault import Vault
+    with closing(Vault(tmp_path/'YoreviaVault')) as vault:
+        sid=vault.add_source(str(tmp_path))['id']
+        assert vault.scan(sid,lambda *_:None,lambda:False)['added']==1
+        report=vault.analyze_faces(lambda *_:None,lambda:False,engine)
+        assert report['processed']==1 and report['faces']==0 and not report['errors']

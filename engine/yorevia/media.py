@@ -45,6 +45,10 @@ def is_placeholder(info: os.stat_result) -> bool:
     return bool(attrs & flags) or bool(getattr(info, 'st_flags', 0) & 0x40000000)
 
 
+def file_signature(st):
+    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns
+
+
 def hash_file(path: Path, cancelled: Callable[[], bool] = lambda: False) -> str:
     digest = hashlib.sha256()
     with path.open('rb') as handle:

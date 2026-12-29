@@ -10,7 +10,7 @@ from pathlib import Path
 import sqlite3
 import uuid
 import zipfile
-from .media import checked_date, zoom_preview
+from .media import checked_date, is_placeholder, zoom_preview
 from .importer import is_library, scan_source
 from . import corrections
 
@@ -350,13 +350,21 @@ class Vault:
 
     def asset_path(self, asset_id: str) -> Path:
         with self.db() as db:
-            locations = db.execute('SELECT s.root,l.relative_path FROM locations l JOIN sources s ON s.id=l.source_id WHERE l.asset_id=? AND l.available=1', (asset_id,)).fetchall()
-        for location in locations:
-            root = Path(location['root']).resolve()
-            path = root / location['relative_path']
-            resolved = path.resolve()
-            if resolved.is_relative_to(root) and not path.is_symlink() and resolved.is_file():
-                return resolved
+            return self._asset_path(db,asset_id)
+
+    @staticmethod
+    def _asset_path(db, asset_id):
+        locations = db.execute('''SELECT s.root,l.relative_path FROM locations l
+                JOIN sources s ON s.id=l.source_id WHERE l.asset_id=? AND l.available=1''',(asset_id,))
+        for folder,relative in locations:
+            root=Path(folder)
+            path=root/relative
+            try:
+                if (path.is_relative_to(root) and path.resolve(strict=True)==path
+                        and path.is_file() and not is_placeholder(path.stat())):
+                    return path
+            except (OSError, RuntimeError):
+                continue  # A second location may still be connected.
         raise ValueError('原文件暂时离线或已移动；请连接磁盘后重新扫描。故事与人物索引仍然保留。')
 
     def image(self, asset_id: str | None = None, face_id: str | None = None, variant: str = 'grid') -> dict:
@@ -721,55 +729,8 @@ class Vault:
             return list(result.values())
 
     def analyze_faces(self, progress, cancelled, engine=None) -> dict:
-        import numpy as np
-        from PIL import Image
-        from .faces import FaceEngine, candidate, normalize
-        engine=engine or FaceEngine()
-        with self.db() as db:
-            assets=db.execute("SELECT id FROM assets a WHERE kind='photo' AND face_status<>'done' AND EXISTS(SELECT 1 FROM locations l WHERE l.asset_id=a.id AND l.available=1) ORDER BY captured_at,id").fetchall()
-            prototypes={}
-            for person in db.execute('SELECT id FROM people'):
-                vectors=[np.frombuffer(r[0],dtype='<f4') for r in db.execute('SELECT embedding FROM faces WHERE person_id=? AND ignored=0',(person['id'],))]
-                if vectors:
-                    prototypes[person['id']]=normalize(np.mean(vectors,axis=0))
-        errors=[]; added=0
-        for index, asset in enumerate(assets):
-            if cancelled():
-                return {'cancelled':True,'faces':added,'errors':errors}
-            created_thumbs = []
-            try:
-                detections=engine.detect(self.asset_path(asset['id']))
-                used=set()
-                next_prototypes = dict(prototypes)
-                created_thumbs = []
-                committed_faces = 0
-                with self.db() as db:
-                    for detection in detections:
-                        vector=detection['embedding']; person_id=candidate(vector,next_prototypes,used)
-                        if person_id is None:
-                            person_id=uid()
-                            db.execute('INSERT INTO people VALUES(?,?,?,?)',(person_id,'','',now()))
-                        used.add(person_id)
-                        face_id=uid(); thumb=f'{face_id}.jpg'
-                        from .media import write_jpeg
-                        created_thumbs.append(self.root/'faces'/thumb)
-                        write_jpeg(Image.fromarray(detection['crop']),created_thumbs[-1],(160,160))
-                        db.execute('INSERT INTO faces VALUES(?,?,?,?,?,?,?,0,0)',(face_id,asset['id'],person_id,detection['box'],
-                                   np.asarray(vector,dtype='<f4').tobytes(),thumb,detection['confidence']))
-                        vectors=[np.frombuffer(r[0],dtype='<f4') for r in db.execute('SELECT embedding FROM faces WHERE person_id=? AND ignored=0',(person_id,))]
-                        next_prototypes[person_id]=normalize(np.mean(vectors,axis=0)); committed_faces+=1
-                    db.execute("UPDATE assets SET face_status='done' WHERE id=?",(asset['id'],))
-                prototypes = next_prototypes
-                added += committed_faces
-            except Exception as exc:
-                for thumbnail in created_thumbs:
-                    thumbnail.unlink(missing_ok=True)
-                if len(errors)<100:
-                    errors.append({'asset_id':asset['id'],'message':str(exc)[:300]})
-                with self.db() as db:
-                    db.execute("UPDATE assets SET face_status='error' WHERE id=?",(asset['id'],))
-            progress(index+1,len(assets),'本地人像归类')
-        return {'faces':added,'processed':len(assets),'errors':errors,'cancelled':False}
+        from .faces import analyze
+        return analyze(self,progress,cancelled,engine)
 
     def erase_biometrics(self) -> dict:
         # User-written names/stories/relationships survive; all biometric rows/crops are removed.

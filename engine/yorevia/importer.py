@@ -11,7 +11,7 @@ import sqlite3
 from time import monotonic
 from uuid import uuid4
 
-from .media import extract, hash_file, is_placeholder, media_kind
+from .media import extract, file_signature, hash_file, is_placeholder, media_kind
 
 BATCH_SIZE = 64
 MAX_DETAILS = 100
@@ -67,10 +67,6 @@ def candidates(root: Path, vault: Path, cancelled, on_error):
     finally:
         for directory in stack:
             directory.close()
-
-
-def _signature(st):
-    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns
 
 
 def _commit(db, source_id, token, batch, report, status):
@@ -158,7 +154,7 @@ def scan_source(vault, source_id: str, progress, cancelled, force: bool):
                                 kind = media_kind(path)
                                 data = extract(path, kind, vault.root/'thumbs'/f'{asset}.jpg')
                                 large_note = len(data['note_text']) > 32_768
-                            if _signature(before) != _signature(path.stat(follow_symlinks=False)):
+                            if file_signature(before) != file_signature(path.stat(follow_symlinks=False)):
                                 raise ValueError('扫描时文件正在改变，请完成复制后重新扫描')
                             if new:
                                 batch['assets'][asset] = (

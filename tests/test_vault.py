@@ -362,3 +362,78 @@ def test_partial_face_failure_rolls_back_centroid_and_crop(vault,source):
     assert result['faces']==1
     assert len(vault.people())==1
     assert len(list((vault.root/'faces').glob('*.jpg')))==1
+
+
+def test_analysis_streams_queue_once_and_reload_uses_corrections(vault,source,monkeypatch):
+    from contextlib import contextmanager
+    root,sid=source
+    for i in range(258):
+        Image.new('RGB',(34,26),(i%256,i//256,49)).save(root/f'20120401_{i:03}.png')
+    assert scan(vault,sid)['added']==258
+    queries=[]
+    open_db=vault.db
+    @contextmanager
+    def traced_db():
+        with open_db() as db:
+            db.set_trace_callback(lambda sql: queries.append(sql) if sql.startswith('SELECT') and 'embedding' in sql else None)
+            yield db
+    monkeypatch.setattr(vault,'db',traced_db)
+    seen=[]
+    stopped=vault.analyze_faces(lambda n,*_:seen.append(n),lambda:bool(seen and seen[-1]==134),FakeEngine())
+    assert stopped['cancelled'] and stopped['processed']==stopped['faces']==134
+    original=vault.people()[0]['id']
+    first=[row['id'] for row in vault.person_faces(original)['items']]
+    split=vault.correct_faces(action='split',person_id=original,face_ids=first,name='已核对')
+    remaining=[row['id'] for row in vault.person_faces(original)['items']]
+    vault.correct_faces(action='ignore',person_id=original,face_ids=remaining)
+    continued=vault.analyze_faces(lambda *_:None,lambda:False,FakeEngine())
+    assert continued['processed']==continued['faces']==124 and not continued['errors']
+    assert len(queries)==2  # one read per job, independent of photos and group size
+    assert vault.person_faces(original)['counts']==dict(total=0,pending=0,confirmed=0,ignored=34)
+    assert vault.person_faces(split['person_id'])['counts']==dict(total=224,pending=124,confirmed=100,ignored=0)
+    assert vault.analyze_faces(lambda *_:None,lambda:False,FakeEngine())['processed']==0
+    assert len(queries)==2
+
+
+@pytest.mark.parametrize('when',['before','during'])
+def test_changed_source_never_attaches_faces_to_the_previous_photo(vault,source,when):
+    root,sid=source
+    path=photo(root/'20170205_original.jpg')
+    scan(vault,sid)
+    previous=hash_file(path)
+    class ChangingSource(FakeEngine):
+        def detect(self,path):
+            photo(path,(10,190,135))
+            return super().detect(path)
+    if when=='before':
+        photo(path,(10,190,135))
+    engine=ChangingSource() if when=='during' else FakeEngine()
+    result=vault.analyze_faces(lambda *_:None,lambda:False,engine)
+    assert result['faces']==0 and result['error_count']==1
+    assert '原件内容已变化' in result['errors'][0]['message']
+    assert vault.detail(previous)['faces']==[] and vault.people()==[]
+    assert not list((vault.root/'faces').iterdir())
+    vault.scan(sid,lambda *_:None,lambda:False,force=True)
+    result=vault.analyze_faces(lambda *_:None,lambda:False,FakeEngine())
+    assert result['faces']==1 and not result['errors']
+    assert len(vault.detail(hash_file(path))['faces'])==1
+    assert not vault.detail(previous)['faces']
+
+
+def test_cancel_mid_photo_rolls_back_new_groups_and_crops(vault,source,monkeypatch):
+    import yorevia.media as media
+    root,sid=source
+    photo(root/'20120901_class.jpg')
+    scan(vault,sid)
+    stopped=False
+    write=media.write_jpeg
+    def slow_crop(*args):
+        nonlocal stopped
+        write(*args)
+        stopped=True
+    monkeypatch.setattr(media,'write_jpeg',slow_crop)
+    result=vault.analyze_faces(lambda *_:None,lambda:stopped,FakeEngine(same_frame=True))
+    assert result['cancelled'] and result['processed']==result['faces']==0
+    assert vault.people()==[] and not list((vault.root/'faces').iterdir())
+    assert vault.analyze_faces(lambda *_:None,lambda:False,FakeEngine(same_frame=True))['faces']==2
+    assert len(vault.people())==2
