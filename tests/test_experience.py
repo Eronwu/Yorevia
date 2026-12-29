@@ -110,7 +110,10 @@ def test_old_tab_cannot_read_another_vault_or_change_labels(tmp_path):
         service.call('vault.open', {'path': str(tmp_path)})
         token = service.vault_session
         assert service.call('timeline', {'vault_session': token})['total'] == 0
-        for method in ('timeline', 'image', 'asset.date', 'relationship.add', 'relationship.revise', 'relationship.remove'):
+        for method in ('timeline', 'image', 'asset.date', 'asset.path', 'relationship.add', 'relationship.revise',
+                       'relationship.remove', 'person.rename', 'person.faces', 'person.merge', 'face.split',
+                       'biometrics.erase', 'export', 'source.add', 'scan.start', 'faces.start', 'job.cancel',
+                       'baidu.status', 'baidu.scan_photos'):
             with pytest.raises(ValueError, match='资料库已切换'):
                 service.call(method, {'vault_session': 'old'})
         with pytest.raises(ValueError, match='资料库已切换'):

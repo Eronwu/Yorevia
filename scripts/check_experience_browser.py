@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import sqlite3
 from pathlib import Path
 import sys
 import tempfile
@@ -444,6 +445,54 @@ def narrow_walk(page, screenshots):
 
 
 
+def switched_vault(browser, url, errors, other):
+    """The same content and person IDs can exist in two independent vaults."""
+    context = browser.new_context(locale='zh-CN',viewport={'width':1300,'height':935})
+    context.set_default_timeout(7000)
+    person, viewer, settings, switcher = [context.new_page() for _ in range(4)]
+    for tab in context.pages:
+        tab.on('pageerror', lambda exc: errors.append(str(exc)))
+        tab.goto(url)
+    person.locator('.person-mini[data-person=a]').click()
+    form = person.locator('.person-form')
+    form.locator('[name=name]').fill('旧页面的编辑')
+    viewer.locator('.memory-card').filter(has_text='Panorama').click()
+    viewer.locator('.viewer-date summary').click()
+    viewer.locator('#corrected-date').fill('1990-03-04')
+    for tab in (settings, switcher):
+        tab.locator('.sidebar [data-view=settings]').click()
+        expect(tab.locator('[data-action=open-vault]')).to_be_visible()
+    # The injected picker first simulates Cancel, then a second independent vault.
+    choose = switcher.locator('[data-action=open-vault]')
+    with switcher.expect_response(lambda r: r.url.endswith('/api') and
+                                   r.request.post_data_json['method']=='local.pick'):
+        choose.click()
+    choose.click()
+    expect(switcher.locator('.memory-card')).to_have_count(60)
+    form.locator('[type=submit]').click()
+    expect(form.locator('[role=alert]')).to_contain_text('资料库已切换')
+    expect(form.locator('[name=name]')).to_have_value('旧页面的编辑')
+    viewer.locator('[data-save-date]').click()
+    expect(viewer.locator('[data-viewer-error]')).to_contain_text('资料库已切换')
+    for action, method in [('export', 'export'), ('erase-biometrics', 'biometrics.erase')]:
+        if method=='biometrics.erase':
+            settings.once('dialog', lambda dialog: dialog.accept())
+        with settings.expect_response(lambda r: r.url.endswith('/api') and
+                                       r.request.post_data_json['method']==method) as response:
+            settings.locator(f'[data-action={action}]').click()
+        assert '资料库已切换' in response.value.json()['error']['message']
+    context.close()
+    vault = other / 'YoreviaVault'
+    assert not list((vault/'exports').glob('*.zip'))
+    db = sqlite3.connect((vault/'vault.sqlite').as_uri()+'?mode=ro', uri=True)
+    try:
+        assert db.execute("SELECT name FROM people WHERE id='a'").fetchone()==('林遥',)
+        assert db.execute("SELECT captured_at FROM assets WHERE title='20210505_Panorama'").fetchone()==('2021-05-05',)
+        assert db.execute("SELECT count(*) FROM faces").fetchone()==(8,)
+    finally:
+        db.close()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--chromium')
@@ -455,7 +504,10 @@ def main():
     with tempfile.TemporaryDirectory(prefix='yorevia-journey-') as directory, sync_playwright() as pw:
         base = Path(directory)
         assets = seed(base)
-        with web_process(base/'profile') as url:
+        other = base / 'second'
+        other.mkdir()
+        seed(other)
+        with web_process(base/'profile',vault=other) as url:
             browser = pw.chromium.launch(executable_path=args.chromium,chromium_sandbox=True)
             page = browser.new_page(locale='zh-CN', viewport={'width':1350,'height':920})
             page.set_default_timeout(7000)
@@ -473,9 +525,11 @@ def main():
             narrow.set_default_timeout(7000)
             narrow.goto(url)
             narrow_walk(narrow, args.screenshots)
+            narrow.close()
+            switched_vault(browser, url, errors, other)
             browser.close()
     assert not errors, errors
-    print('PASS: faceted search, viewer page boundaries, zoom, swipe, late detail responses, graph layers, year drill-down, label changes, searchable references, preview, draft recovery, linked edits, page position, date correction and narrow screens.')
+    print('PASS: faceted search, viewer page boundaries, zoom, swipe, late detail responses, graph layers, year drill-down, label changes, searchable references, preview, draft recovery, linked edits, page position, date correction, narrow screens and isolation across vault switches.')
 
 
 if __name__ == '__main__':

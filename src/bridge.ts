@@ -29,8 +29,8 @@ export async function chooseFolder(title:string,purpose?:'vault.open'|'source.ad
   }
   return window.prompt(title+t('\n开发预览：请输入这台电脑上的完整目录路径。'));
 }
-export async function revealAsset(assetId:string):Promise<void>{
+export async function revealAsset(assetId:string,scope:{vault_session?:string}={}):Promise<void>{
   if(isDesktop){await invoke('reveal_asset',{assetId});return;}
-  const result=await rpc<{path:string}>('asset.path',{asset_id:assetId});
+  const result=await rpc<{path:string}>('asset.path',{asset_id:assetId,...scope});
   window.prompt(t('原始文件路径（只读访问）'),result.path);
 }

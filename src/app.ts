@@ -220,7 +220,8 @@ async function loadImage(target:Element){
   if(target.classList.contains('loaded')||target.classList.contains('loading'))return;
   const face=target.getAttribute('data-face'),media=target.getAttribute('data-media');
   const remote=target.hasAttribute('data-remote-photo'),variant=target.getAttribute('data-variant')||'grid';
-  const key=face?'face:'+face:'media:'+media;
+  const session=editorSession(state.status);
+  const key=(session??'')+':'+(face?'face:'+face:'media:'+media);
   const status=variant==='detail'?target.parentElement?.querySelector<HTMLElement>('[data-photo-status]'):null;
   const retry=variant==='detail'?target.parentElement?.querySelector<HTMLButtonElement>('[data-action="retry-remote-photo"]'):null;
   target.classList.remove('failed');target.classList.add('loading');
@@ -231,6 +232,7 @@ async function loadImage(target:Element){
     if(!url){const data=await rpc<{data:string|null}>('image',{...(face?{face_id:face}:{asset_id:media,variant}),...vaultScope()});
       if(!data.data)throw new Error(remote?t('网盘暂未提供可用预览。'):t('暂时没有预览'));
       url=data.data;
+      if(session!==editorSession(state.status))return;
       if(!remote){if(imageCache.size>180)imageCache.delete(imageCache.keys().next().value!);imageCache.set(key,url);}
     }
     if(target.isConnected){target.setAttribute(target.tagName.toLowerCase()==='image'?'href':'src',url);target.classList.add('loaded');}
@@ -333,7 +335,7 @@ function showModal(title:string,body:string,submit?: (data:FormData)=>Promise<vo
   void hydrateImages();
 }
 async function openVault(){const path=await chooseFolder(t("选择人生资料库的位置（新建时会使用其中的 YoreviaVault 子目录）"),"vault.open");if(!path)return;await rpc('vault.open',{path});state.view='timeline';resetFilters();state.lastJob=null;imageCache.clear();await refresh();}
-async function addLocalSource(){if(!state.summary){await openVault();if(!state.summary)return;}const path=await chooseFolder(t("选择原始照片、视频或文字资料所在的文件夹"),"source.add");if(!path)return;const source=await rpc<{id:string}>('source.add',{path});state.view='timeline';resetFilters();await beginJob('scan.start',{source_id:source.id});}
+async function addLocalSource(){if(!state.summary){await openVault();if(!state.summary)return;}const scope=vaultScope();const path=await chooseFolder(t("选择原始照片、视频或文字资料所在的文件夹"),"source.add");if(!path)return;const source=await rpc<{id:string}>('source.add',{path,...scope});state.view='timeline';resetFilters();await beginJob('scan.start',{source_id:source.id},scope);}
 async function addSource(){
   if(!state.summary){await openVault();if(!state.summary)return;}
   if(isDemo) {toast(t('虚构示例 · 只读'));return;}
@@ -365,10 +367,10 @@ function jobLabel(job:Job) {
   }
   return t(job.label);
 }
-async function beginJob(method:string,params:Record<string,unknown>){
-  const response=await rpc<{job_id:string}>(method,params);
+async function beginJob(method:string,params:Record<string,unknown>,scope=vaultScope()){
+  const response=await rpc<{job_id:string}>(method,{...params,...scope});
   while(true){
-    const job=await rpc<Job>('job.status',{job_id:response.job_id});
+    const job=await rpc<Job>('job.status',{job_id:response.job_id,...scope});
     job.method=method;
     if(job.status!=='running'){
       state.lastJob=job;
@@ -400,7 +402,7 @@ async function beginJob(method:string,params:Record<string,unknown>){
     await new Promise(r=>setTimeout(r,550));
   }
 }
-function faceConsent(){showModal(t("让那些面孔，重新相连。"),`<p>${e(t("将分析已连接照片中的人像，生成本地头像和特征向量，并尝试将同一个人归类。"))}</p><div class="consent-note">${icon('lock')}${e(t("原始照片、人脸特征和人物名字都不上传。不会推断年龄、性别、民族或关系亲疏。自动归类可能出错，请按需要修正。"))}</div>${!state.status?.models.installed?`<p class="warning">${e(t("当前构建未安装模型。请到「资料与隐私」查看离线模型的准备方式。确认后仍会提示缺少模型，不会自动下载。"))}</p>`:''}<form><label class="check-field"><input name="consent" type="checkbox" required>${e(t("我同意在这台设备上分析这些照片中的人像。"))}</label><button class="button primary" type="submit">${e(t("开始本地分析"))}</button></form>`,async()=>{void beginJob('faces.start',{consent:true}).catch(error);});}
+function faceConsent(){const scope=vaultScope();showModal(t("让那些面孔，重新相连。"),`<p>${e(t("将分析已连接照片中的人像，生成本地头像和特征向量，并尝试将同一个人归类。"))}</p><div class="consent-note">${icon('lock')}${e(t("原始照片、人脸特征和人物名字都不上传。不会推断年龄、性别、民族或关系亲疏。自动归类可能出错，请按需要修正。"))}</div>${!state.status?.models.installed?`<p class="warning">${e(t("当前构建未安装模型。请到「资料与隐私」查看离线模型的准备方式。确认后仍会提示缺少模型，不会自动下载。"))}</p>`:''}<form><label class="check-field"><input name="consent" type="checkbox" required>${e(t("我同意在这台设备上分析这些照片中的人像。"))}</label><button class="button primary" type="submit">${e(t("开始本地分析"))}</button></form>`,async()=>{void beginJob('faces.start',{consent:true},scope).catch(error);});}
 function editorSession(status:Status|null) {
   return isDesktop || isDemo ? undefined : status?.vault_session ?? undefined;
 }
@@ -439,8 +441,8 @@ function showAsset(id:string){
     loadMore:()=>updateTimeline(true)
   });
 }
-async function showPerson(id:string){const all=await rpc<Person[]>('people');const p=all.find(x=>x.id===id);if(!p)return;const faceList=await rpc<{items:{id:string;asset_id:string;captured_at:string|null;title:string}[];total:number}>('person.faces',{person_id:id});
-  showModal(e(personName(p)),`<div class="person-header">${avatar(p,'large-avatar')}<div><p>${e(t("最早影像：{date}",{date:dateLabel(p.first_seen)}))}</p><p>${e(t("最近影像：{date}",{date:dateLabel(p.last_seen)}))}</p><small>${e(t("仅表示资料中的时间，不代表相识或关系结束。"))}</small></div></div><form class="person-form"><label>${e(t("你如何称呼这个人"))}<input name="name" maxlength="100" value="${e(p.name)}" placeholder="${e(t("名字或只有你知道的称呼"))}"></label><label>${e(t("关于这个人"))}<textarea name="description" rows="3" maxlength="5000">${e(p.description)}</textarea></label><button type="submit" class="button primary small">${e(t("保存名字与说明"))}</button></form><div class="person-tools"><button class="button secondary" data-graph-focus="${e(id)}">${e(t("人物关系图谱"))}</button><button class="button secondary" data-filter-person="${e(id)}">${e(t("查看相关时光"))}</button><button class="button secondary" data-relate="${e(id)}">${e(t("记录真实关系"))}</button></div>${all.length>1?`<div class="merge-row"><label>${e(t("其实是同一个人？"))}<select id="merge-target"><option value="">${e(t("选择另一个分组"))}</option>${all.filter(x=>x.id!==id).map(x=>`<option value="${e(x.id)}">${e(personName(x))} · ${x.count} ${e(t("张"))}</option>`).join('')}</select></label><button class="button secondary small" data-merge="${e(id)}">${e(t("合并到此人物"))}</button></div>`:''}<h3 class="face-heading">${e(t("归类到这里的人像"))} <small>${faceList.total} ${e(t("个 · 显示前 100 个"))}</small></h3><div class="face-review">${faceList.items.map(f=>`<div><button data-asset="${e(f.asset_id)}"><img data-face="${e(f.id)}" alt="${e(f.title)}"><small>${e(f.captured_at?.slice(0,4)||t("未知年份"))}</small></button><button class="text-button" data-split="${e(f.id)}">${e(t("不是此人 · 拆分"))}</button></div>`).join('')}</div>`,async data=>{await rpc('person.rename',{person_id:id,name:data.get('name'),description:data.get('description'),...vaultScope()});});
+async function showPerson(id:string){const scope=vaultScope();const all=await rpc<Person[]>('people',scope);const p=all.find(x=>x.id===id);if(!p)return;const faceList=await rpc<{items:{id:string;asset_id:string;captured_at:string|null;title:string}[];total:number}>('person.faces',{person_id:id,...scope});
+  showModal(e(personName(p)),`<div class="person-header">${avatar(p,'large-avatar')}<div><p>${e(t("最早影像：{date}",{date:dateLabel(p.first_seen)}))}</p><p>${e(t("最近影像：{date}",{date:dateLabel(p.last_seen)}))}</p><small>${e(t("仅表示资料中的时间，不代表相识或关系结束。"))}</small></div></div><form class="person-form"><label>${e(t("你如何称呼这个人"))}<input name="name" maxlength="100" value="${e(p.name)}" placeholder="${e(t("名字或只有你知道的称呼"))}"></label><label>${e(t("关于这个人"))}<textarea name="description" rows="3" maxlength="5000">${e(p.description)}</textarea></label><button type="submit" class="button primary small">${e(t("保存名字与说明"))}</button></form><div class="person-tools"><button class="button secondary" data-graph-focus="${e(id)}">${e(t("人物关系图谱"))}</button><button class="button secondary" data-filter-person="${e(id)}">${e(t("查看相关时光"))}</button><button class="button secondary" data-relate="${e(id)}">${e(t("记录真实关系"))}</button></div>${all.length>1?`<div class="merge-row"><label>${e(t("其实是同一个人？"))}<select id="merge-target"><option value="">${e(t("选择另一个分组"))}</option>${all.filter(x=>x.id!==id).map(x=>`<option value="${e(x.id)}">${e(personName(x))} · ${x.count} ${e(t("张"))}</option>`).join('')}</select></label><button class="button secondary small" data-merge="${e(id)}">${e(t("合并到此人物"))}</button></div>`:''}<h3 class="face-heading">${e(t("归类到这里的人像"))} <small>${faceList.total} ${e(t("个 · 显示前 100 个"))}</small></h3><div class="face-review">${faceList.items.map(f=>`<div><button data-asset="${e(f.asset_id)}"><img data-face="${e(f.id)}" alt="${e(f.title)}"><small>${e(f.captured_at?.slice(0,4)||t("未知年份"))}</small></button><button class="text-button" data-split="${e(f.id)}">${e(t("不是此人 · 拆分"))}</button></div>`).join('')}</div>`,async data=>{await rpc('person.rename',{person_id:id,name:data.get('name'),description:data.get('description'),...scope});});
   if(isDemo){
     modal.querySelectorAll<HTMLInputElement>('.person-form input,.person-form textarea').forEach(el=>el.disabled=true);
     modal.querySelectorAll('.person-form button,.person-tools [data-relate],.merge-row,.face-heading,.face-review').forEach(el=>el.remove());
@@ -532,7 +534,7 @@ async function handleClick(target:HTMLElement){
     return;
   }
   if(d.scan||d.verify){await beginJob('scan.start',{source_id:d.scan||d.verify,force:Boolean(d.verify)});return;}
-  if(d.reveal){await revealAsset(d.reveal);return;}
+  if(d.reveal){await revealAsset(d.reveal,vaultScope());return;}
   if(d.writeFor){await writeStory([d.writeFor]);return;}
   if(d.filterPerson){
     const year=state.year;
@@ -540,8 +542,8 @@ async function handleClick(target:HTMLElement){
     state.view='timeline';modal.close();await refresh();root.querySelector('main')?.scrollTo(0,0);return;
   }
   if(d.relate){await relate(d.relate);return;}
-  if(d.merge){const merge=modal.querySelector<HTMLSelectElement>('#merge-target')?.value;if(!merge){toast(t("请先选择要合并的分组。"));return;}if(!window.confirm(t("将两个分组合并到此人物，并保留关联故事。确认是同一个人吗？")))return;await rpc('person.merge',{keep:d.merge,merge});imageCache.clear();await refresh();await showPerson(d.merge);return;}
-  if(d.split){const name=window.prompt(t("将这个人像拆分为新人物。可填写名字，也可留空。"));if(name===null)return;const result=await rpc<{person_id:string}>('face.split',{face_id:d.split,name});await refresh();await showPerson(result.person_id);return;}
+  if(d.merge){const merge=modal.querySelector<HTMLSelectElement>('#merge-target')?.value;if(!merge){toast(t("请先选择要合并的分组。"));return;}if(!window.confirm(t("将两个分组合并到此人物，并保留关联故事。确认是同一个人吗？")))return;await rpc('person.merge',{keep:d.merge,merge,...vaultScope()});imageCache.clear();await refresh();await showPerson(d.merge);return;}
+  if(d.split){const name=window.prompt(t("将这个人像拆分为新人物。可填写名字，也可留空。"));if(name===null)return;const result=await rpc<{person_id:string}>('face.split',{face_id:d.split,name,...vaultScope()});await refresh();await showPerson(result.person_id);return;}
   switch(d.action){
     case 'dismiss-scan':
       dismissedScan=state.lastJob?.id;
@@ -568,7 +570,7 @@ async function handleClick(target:HTMLElement){
     case 'add-source':await addSource();break;
     case 'local-source':modal.close();await addLocalSource();break;
     case 'retry-remote-photo':{const photo=modal.querySelector('[data-variant=detail]');if(photo)await loadImage(photo);break;}
-    case 'baidu-source':await showBaidu(modal,beginJob,error);break;
+    case 'baidu-source':await showBaidu(modal,beginJob,error,vaultScope());break;
     case 'analyze-faces':if(isDemo){toast(t('虚构示例 · 只读'));return;}if(!state.summary){await openVault();if(!state.summary)return;}faceConsent();break;
     case 'write-story':await writeStory();break;
     case 'toggle-filters':
@@ -584,10 +586,10 @@ async function handleClick(target:HTMLElement){
       break;
     }
     case 'close-modal':requestClose();break;
-    case 'cancel-job':await rpc('job.cancel');break;
+    case 'cancel-job':await rpc('job.cancel',vaultScope());break;
     case 'exit-demo':location.href=location.pathname;break;
-    case 'export':{const result=await rpc<{path:string;size:number}>('export',{locale:locale()});showModal(t("你的故事，已经可以带走。"),`<p>${e(t("导出包已写入人生资料库的 exports 文件夹。"))}</p><p class="path">${e(result.path)}</p><p>${e(t("解压后打开 index.html，即可离线阅读故事册；也可以通过浏览器打印为 PDF。"))}</p><p class="hint">${e(t("约 {size} MB。包含私人文字和预览图，请谨慎分享。",{size:new Intl.NumberFormat(locale(),{minimumFractionDigits:1,maximumFractionDigits:1}).format(result.size/1024/1024)}))}</p>`);break;}
-    case 'erase-biometrics':{if(!window.confirm(t("删除所有本地人脸特征与头像缓存？你写下的名字、关系和故事仍然保留。")))return;await rpc('biometrics.erase',{confirm:'ERASE'});imageCache.clear();await refresh();toast(t("本地特征与头像缓存已删除。历史备份和磁盘快照不在此次删除范围内。"));break;}
+    case 'export':{const result=await rpc<{path:string;size:number}>('export',{locale:locale(),...vaultScope()});showModal(t("你的故事，已经可以带走。"),`<p>${e(t("导出包已写入人生资料库的 exports 文件夹。"))}</p><p class="path">${e(result.path)}</p><p>${e(t("解压后打开 index.html，即可离线阅读故事册；也可以通过浏览器打印为 PDF。"))}</p><p class="hint">${e(t("约 {size} MB。包含私人文字和预览图，请谨慎分享。",{size:new Intl.NumberFormat(locale(),{minimumFractionDigits:1,maximumFractionDigits:1}).format(result.size/1024/1024)}))}</p>`);break;}
+    case 'erase-biometrics':{if(!window.confirm(t("删除所有本地人脸特征与头像缓存？你写下的名字、关系和故事仍然保留。")))return;await rpc('biometrics.erase',{confirm:'ERASE',...vaultScope()});imageCache.clear();await refresh();toast(t("本地特征与头像缓存已删除。历史备份和磁盘快照不在此次删除范围内。"));break;}
   }
 }
 document.addEventListener('click',event=>{const target=(event.target as Element).closest<HTMLElement>('[data-action],[data-graph-focus],[data-layer],[data-revise],[data-view],[data-year],[data-asset],[data-person],[data-story],[data-resume-draft],[data-scan],[data-verify],[data-reveal],[data-write-for],[data-filter-person],[data-relate],[data-merge],[data-split]');if(target)void handleClick(target).catch(error);});

@@ -90,6 +90,13 @@ class Service:
             self.baidu=None
             self.baidu_connection_id=None
             return self.vault.summary()
+        # An open viewer, graph or editor can outlive a vault switch in another tab.
+        if method in ('relationship.revise', 'relationship.remove') or method.startswith('draft.') or (
+            method == 'story.save' and 'draft_id' in p
+        ) or 'vault_session' in p:
+            if p.get('vault_session') != self.vault_session:
+                raise ValueError('资料库已切换。请复制未保存的文字，然后重新打开原资料库。')
+            p = {key:value for key,value in p.items() if key != 'vault_session'}
         if method=='job.status':
             with self.guard:
                 if p['job_id'] not in self.jobs:
@@ -173,13 +180,6 @@ class Service:
             if p.get('consent') is not True:
                 raise ValueError('需要你明确同意在本地分析人像。')
             return self._start(lambda progress,cancelled:v.analyze_faces(progress,cancelled))
-        # An open viewer, graph or editor can outlive a vault switch in another tab.
-        if method in ('relationship.revise', 'relationship.remove') or method.startswith('draft.') or (
-            method == 'story.save' and 'draft_id' in p
-        ) or 'vault_session' in p:
-            if p.get('vault_session') != self.vault_session:
-                raise ValueError('资料库已切换。请复制未保存的文字，然后重新打开原资料库。')
-            p = {key:value for key,value in p.items() if key != 'vault_session'}
         if method=='timeline': return v.timeline(**p)
         if method=='people': return v.people(**p)
         if method=='graph': return v.graph(**p)
