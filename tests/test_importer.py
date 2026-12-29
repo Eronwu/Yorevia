@@ -34,6 +34,9 @@ def test_cancel_after_batch_resume_and_duplicates(library,monkeypatch):
     assert result['cancelled'] and result['processed']==result['added']==71
     assert progress[-1] == (71,0)
     assert v.summary()['assets']==71 and v.scan_report(sid)['status']=='cancelled'
+    source, = v.summary()['sources']
+    assert source['scan_processed']==71 and not source['scan_force']
+    assert not {'errors','report','checkpoint'} & source.keys()
     real=importer.hash_file
     visited=[]
     def record(path,cancelled):
@@ -43,6 +46,7 @@ def test_cancel_after_batch_resume_and_duplicates(library,monkeypatch):
     resumed=scan(v,sid)
     assert resumed['unchanged']==71 and resumed['added']==76 and len(visited)==76
     assert v.summary()['assets']==147 and v.scan_report(sid)['status']=='done'
+    assert 'scan_processed' not in v.summary()['sources'][0]
     (folder/'copy.md').write_text('21')
     (folder/'again.txt').write_text('21')
     retry=scan(v,sid)

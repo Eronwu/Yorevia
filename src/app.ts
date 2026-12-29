@@ -1,6 +1,6 @@
 import {openCorrections} from './correctionUI.js';
 import {backupCard,backupResult,createPanel,restoreEntry,type BackupCounts} from './backups.js';
-import {scanDetails,sourceRows,type ScanReport} from './imports.js';
+import {resumeNotice,scanDetails,sourceRows,type ScanReport} from './imports.js';
 import {choosePeriod,companionsStrip,periodText,spanDates,timeChooser} from './period.js';
 import {storyIndex,storyPeriods,storyResults} from './storyIndex.js';
 import {graphExplorer,type GraphLayer} from './graph.js';
@@ -23,6 +23,7 @@ const state:TimelineFilters & {view:View;summary:Summary|null;status:Status|null
   timeline:{items:[],total:0,offset:0,limit:60},graph:null,stories:[],drafts:[],job:null,lastJob:null,loading:false};
 let filtersOpen=false;
 let dismissedScan:string|undefined;
+let dismissedResume:string|undefined;
 let graphFocus:string|undefined;
 let storyYear='all',storyQuery='';
 let graphLayer:GraphLayer='all';
@@ -140,11 +141,13 @@ function pageHeader(eyebrow:string,title:string,description:string,extra=''){ret
 function empty(title:string,body:string,button=''){return `<div class="empty"><span class="empty-mark">${brand}</span><h3>${title}</h3><p>${body}</p>${button}</div>`;}
 function importSummary(){
   const job=state.lastJob;
-  if(!job||job.id===dismissedScan||state.job||job.method!=='scan.start'||job.status!=='done'||!job.result)return '';
+  if(state.job)return '';
+  const resume=resumeNotice(state.summary?.sources??[],dismissedResume);
+  if(!job||job.id===dismissedScan||job.method!=='scan.start'||job.status!=='done'||!job.result)return resume;
   const {added,reused,placeholders,errors,walk_errors}=job.result;
   const problems=[errors,walk_errors].some(entries=>Array.isArray(entries)&&entries.length);
   const unknown=state.summary?.unknown_dates??0;
-  return `<section class="import-summary" aria-label="${e(t('本次导入'))}">
+  return resume+`<section class="import-summary" aria-label="${e(t('本次导入'))}">
     <div>
       <span role="status">${icon('folder')}${e(t('本次导入 · 新增 {added} 份 · 已收录 {reused} 份',{added:Number(added),reused:Number(reused)}))}</span>
       ${Number(placeholders)?`<span>${e(t('已跳过 {count} 个云端占位文件',{count:Number(placeholders)}))}</span>`:''}
@@ -304,7 +307,7 @@ async function refresh(retainDepth=false){
     if(!status.vault){state.status=status;state.summary=null;state.drafts=[];render();return;}
     const session=editorSession(status);
     if(state.status && editorSession(state.status)!==session){
-      resetFilters();imageCache.clear();state.lastJob=null;
+      resetFilters();imageCache.clear();state.lastJob=null;dismissedResume=undefined;
       graphFocus=undefined;graphLayer='all';state.graph=null;storyYear='all';storyQuery='';
       retainDepth=false;
     }
@@ -417,6 +420,7 @@ async function pollJob(id:string,method:string,scope:{vault_session?:string}){
     job.method=method;
     if(job.status!=='running'){
       state.lastJob=job;
+      if(method==='scan.start')dismissedResume=undefined;
       state.job=null;
       if(method.startsWith('backup.')){
         await refresh();
@@ -701,7 +705,8 @@ async function handleClick(target:HTMLElement){
     }
     case 'all-time':await selectYear('all');break;
     case 'dismiss-scan':
-      dismissedScan=state.lastJob?.id;
+      if(d.resumeId)dismissedResume=d.resumeId;
+      else dismissedScan=state.lastJob?.id;
       target.closest('.import-summary')?.remove();
       root.querySelector<HTMLInputElement>('#search')?.focus({preventScroll:true});
       break;
@@ -725,7 +730,7 @@ async function handleClick(target:HTMLElement){
       const src=state.summary?.sources.find(item=>item.id===d.source);
       if(!src)return;
       const report=await rpc<ScanReport>('scan.report',{source_id:src.id,...vaultScope()});
-      if(target.isConnected)showModal(t('导入报告'),scanDetails(report,src.name,!!state.job));
+      if(target.isConnected)showModal(t('导入报告'),scanDetails(report,src,!!state.job));
       break;
     }
     case 'home':case 'reset-filters':resetFilters();state.view='timeline';await refresh();root.querySelector('main')?.scrollTo(0,0);break;

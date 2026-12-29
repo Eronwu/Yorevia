@@ -40,6 +40,8 @@ jobs:
         run: python scripts/check_recovery_browser.py
       - name: Face review, merge warnings, concurrent corrections and persistent undo
         run: python scripts/check_corrections_browser.py
+      - name: Reload during a batch, cancel, restart, resume and inspect the scan report
+        run: python scripts/check_import_browser.py
       - uses: actions/upload-artifact@v4
         if: success()
         with:

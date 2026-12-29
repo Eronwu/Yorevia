@@ -78,15 +78,31 @@ def test_picker():
     return choose
 
 
+def hold_test_scan(count):
+    """Make cancellation deterministic on fast CI runners, in the test child only."""
+    from yorevia.vault import Vault
+    scan=Vault.scan
+    def held(vault,source_id,progress,cancelled,force=False):
+        def checkpoint(done,total,label):
+            progress(done,total,label)
+            if done==count and not total:
+                assert cancelled.__self__.wait(35), 'Test did not send the expected cancellation'
+        return scan(vault,source_id,checkpoint,cancelled,force)
+    Vault.scan=held
+
+
 @contextmanager
-def web_process(profile: Path, port: int = 0, vault: Path | None = None, source: Path | None = None, provider_trace: Path | None = None, archive: Path | None = None):
+def web_process(profile: Path, port: int = 0, vault: Path | None = None, source: Path | None = None,
+                provider_trace: Path | None = None, archive: Path | None = None, hold_scan_at: int = 0):
     code = (
         "import os,sys; from pathlib import Path; sys.path.insert(0,'scripts'); import preview;"
-        "from check_local_web_browser import install_test_provider,test_picker;"
+        "from check_local_web_browser import install_test_provider,test_picker,hold_test_scan;"
+        "hold=int(os.environ['YOREVIA_QA_HOLD']); hold and hold_test_scan(hold);"
         "trace=os.environ.get('YOREVIA_QA_PROVIDER_TRACE'); trace and install_test_provider(Path(trace));"
         "preview.main(picker=test_picker())"
     )
     env = dict(os.environ, YOREVIA_QA_VAULT=str(vault or ''), YOREVIA_QA_SOURCE=str(source or ''), YOREVIA_QA_ARCHIVE=str(archive or ''))
+    env['YOREVIA_QA_HOLD'] = str(hold_scan_at)
     env.pop('YOREVIA_BAIDU_OAUTH_URL',None)
     if provider_trace is not None:
         env['YOREVIA_QA_PROVIDER_TRACE'] = str(provider_trace)

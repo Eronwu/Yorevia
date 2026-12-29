@@ -103,10 +103,23 @@ class Vault:
                         AND EXISTS(SELECT 1 FROM locations l WHERE l.asset_id=a.id AND l.available=1)
                         LIMIT 1''').fetchone()),
                     'unknown_dates': db.execute('SELECT count(*) FROM assets WHERE captured_at IS NULL').fetchone()[0],
-                    'sources': [dict(r) for r in db.execute('''SELECT s.*,r.status AS scan_status,
-                       r.updated_at AS scanned_at,EXISTS(SELECT 1 FROM detached_sources d WHERE d.source_id=s.id)
-                       AS detached FROM sources s LEFT JOIN scan_reports r ON s.id=r.source_id
-                       ORDER BY s.created_at''')]}
+                    'sources': self._source_status(db)}
+
+    @staticmethod
+    def _source_status(db):
+        # Do not send filenames and error details on each page navigation.
+        result = []
+        for row in db.execute('''SELECT s.*,r.status AS scan_status, r.updated_at AS scanned_at,
+                   CASE WHEN r.status IN ('cancelled','interrupted') THEN r.report END AS checkpoint,
+                   EXISTS(SELECT 1 FROM detached_sources d WHERE d.source_id=s.id) AS detached
+                   FROM sources s LEFT JOIN scan_reports r ON s.id=r.source_id ORDER BY s.created_at'''):
+            item = dict(row)
+            checkpoint = item.pop('checkpoint')
+            if checkpoint:
+                report = json.loads(checkpoint)
+                item.update(scan_processed=report['processed'],scan_force=report.get('force',False))
+            result.append(item)
+        return result
 
     def add_source(self, path: str) -> dict:
         root = Path(path).expanduser().resolve(strict=True)

@@ -102,6 +102,13 @@
 .job small {font-size:12px;color:#58674f}
 .job progress:indeterminate {opacity:.7}
 .scan-details {overflow-wrap:anywhere}
+.resume-notice {padding-block:10px;overflow-wrap:anywhere;line-height:1.65}
+.resume-notice>div {min-width:0}
+.resume-notice .button {font-size:12px}
+.resume-notice .button:before {content:none}
+.resume-notice .text-button {min-height:36px}
+.resume-notice [role=status] {min-width:0}
+.resume-notice [data-action=dismiss-scan] {align-self:flex-start}
 .scan-details h3 {font:500 18px var(--serif);margin:16px 0 7px}
 .scan-details ul {overflow:auto;max-height:25dvh;font-size:13px;list-style:none;line-height:1.6;padding:0}
 .scan-details li {padding:8px 0;border-bottom:1px solid var(--line)}

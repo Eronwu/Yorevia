@@ -1,4 +1,7 @@
-export interface Source { detached?:number; scan_status?:string; scanned_at?:string; id: string; name: string; root: string }
+export interface Source {
+  id:string; name:string; root:string; detached?:number;
+  scan_status?:string; scanned_at?:string; scan_processed?:number; scan_force?:boolean;
+}
 export interface PeriodCount {year:string; count:number; first:string; last:string}
 export interface Companion {id:string; name:string; count:number; face_id:string|null}
 export interface Summary { periods?:PeriodCount[]; path: string; assets: number; has_local_photos?: boolean; people: number; stories: number; years: string[]; unknown_dates: number; sources: Source[] }
