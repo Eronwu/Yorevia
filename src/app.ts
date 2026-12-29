@@ -1,3 +1,4 @@
+import {choosePeriod,companionsStrip,periodText,spanDates,timeChooser} from './period.js';
 import {storyIndex,storyPeriods,storyResults} from './storyIndex.js';
 import {graphExplorer,type GraphLayer} from './graph.js';
 import {openViewer} from './viewer.js';
@@ -29,20 +30,16 @@ let observer:IntersectionObserver|null=null;
 const brand=`<svg class="brand-mark" viewBox="0 0 40 48" fill="none" aria-hidden="true"><path d="M5 8c0 15 15 14 15 32M35 8c0 15-15 14-15 32M20 4v19" stroke="currentColor" stroke-width="1.4"/><circle cx="5" cy="7" r="3" fill="currentColor"/><circle cx="35" cy="7" r="3" fill="currentColor"/><circle cx="20" cy="3" r="2" fill="currentColor"/></svg>`;
 function toast(message:string){const el=document.querySelector<HTMLDivElement>('#toast')!;el.textContent=message;el.classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('visible'),6000);}
 function error(err:unknown){toast(translateError(err));}
-function yearLabel(){
-  if(state.year==='all')return t("全部时光");
-  if(state.year==='unknown')return t("时间待确认");
-  return t("{year} 年",{year:state.year});
-}
+function yearLabel(){return periodText(state);}
 function languagePicker(){
   const labels={system:t("跟随系统"),'zh-CN':'简体中文',en:'English'} as const;
   return `<label class="language-picker">${e(t("界面语言"))} <select id="app-language">${Object.entries(labels).map(([value,label])=>`<option value="${value}"${preference()===value?' selected':''}>${e(label)}</option>`).join('')}</select></label>`;
 }
 function mobileYear(summary:Pick<Summary,'years'|'unknown_dates'|'assets'>,year:string){
-  const options=['all',...summary.years,...(summary.unknown_dates?['unknown']:[])];
+  const options=[...(year==='range'?['range']:[]),'all',...summary.years,...(summary.unknown_dates?['unknown']:[])];
   return `<div class="mobile-brand">${brand}${summary.assets&&state.view!=='settings'?
     `<select id="mobile-year" aria-label="${e(t('按年份筛选'))}">${options.map(value=>
-      `<option value="${e(value)}" ${value===year?'selected':''}>${e(value==='all'?t('全部时光'):value==='unknown'?t('时间待确认'):value)}</option>`
+      `<option value="${e(value)}" ${value===year?'selected':''}>${e(value==='range'?t('所选时段'):value==='all'?t('全部时光'):value==='unknown'?t('时间待确认'):value)}</option>`
     ).join('')}</select>`:'Yorevia'}</div>`;
 }
 async function selectYear(year:string) {
@@ -52,7 +49,7 @@ async function selectYear(year:string) {
     root.querySelector('main')?.scrollTo(0,0);
     return;
   }
-  state.year=year;state.month='all';state.person=null;state.companion=null;
+  state.start='';state.end='';state.year=year;state.month='all';state.person=null;state.companion=null;
   if(state.view!=='people')state.view='timeline';
   await refresh();
   root.querySelector('main')?.scrollTo(0,0);
@@ -60,7 +57,7 @@ async function selectYear(year:string) {
 function shell(){
   if (!state.summary) return welcome();
   const s=state.view==='stories'?storyPeriods(state.stories):state.summary;
-  const activeYear=state.view==='stories'?storyYear:state.year;
+  const activeYear=state.view==='stories'?storyYear:state.start?'range':state.year;
   const names:{id:View;name:string;en:string}[]=[{id:'timeline',name:t("人生长廊"),en:'TIMELINE'},{id:'people',name:t("同行的人"),en:'PEOPLE'},{id:'stories',name:t("故事手记"),en:'STORIES'}];
   return `<aside class="sidebar"><button class="brand" data-action="home" aria-label="Yorevia">${brand}<span>Yorevia${locale()==='zh-CN'?'<small>往 途</small>':''}</span></button>
     <nav class="nav-main" aria-label="${e(t("主要视图"))}">${names.map(n=>`<button class="nav-item ${state.view===n.id?'active':''}" data-view="${n.id}" aria-label="${e(n.name)}" title="${e(n.name)}" ${state.view===n.id?'aria-current="page"':''}>${icon(n.id)}<span>${n.name}${locale()==='zh-CN'?`<small>${n.en}</small>`:''}</span>${state.view===n.id?'<i></i>':''}</button>`).join('')}</nav>
@@ -161,7 +158,7 @@ function renderPage():string{
   if(state.summary.assets===0)return importSummary()+firstImport(state.summary);
   const selected=state.year!=='all'&&state.year!=='unknown';
   const heading=selected?`${e(state.year)}<span class="title-divider"> / </span>${e(t("沿途，有你们。"))}`:`${e(t("把时光，"))}${locale()==='en'?' ':''}<span>${e(t("重新连起来。"))}</span>`;
-  const peopleStrip=!state.people.length && !state.summary.has_local_photos ? '' : state.people.length?`<section class="people-strip"><div class="strip-heading"><span>${e(t("这一段时光的同行者"))}</span><button class="text-button" data-view="people">${e(t("展开人物图谱"))} ${icon('arrow')}</button></div><div class="avatar-row">${state.people.slice(0,8).map(p=>`<button class="person-mini" data-person="${e(p.id)}">${avatar(p)}<span>${e(personName(p))}</span></button>`).join('')}${isDemo?'':`<button class="person-mini add-person" data-action="analyze-faces"><span class="avatar">${icon('plus')}</span><span>${e(t("归类更多人像"))}</span><small>${e(t("仅本地分析"))}</small></button>`}</div></section>`:`<section class="people-invitation">${icon('people')}<div><strong>${e(t("找回那些曾经同行的人"))}</strong><p>${e(t("你同意后，照片中的人像将在本地归类。名字与真实关系，由你来确认。"))}</p></div><button class="button secondary" data-action="analyze-faces">${e(t("开始本地人像分析"))}</button></section>`;
+  const peopleStrip=`<section class="time-block">${timeChooser(state,state.summary)}${companionsStrip(state.summary,state.timeline,isDemo)}</section>`;
   const grid=timelineGrid(state.timeline);
   const action=isDemo?`<button class="button secondary" data-view="stories">${icon('stories')}${e(t('查看故事'))}</button>`:
     `<button class="button secondary" data-action="write-story">${icon('stories')}${e(t('写下一段故事'))}</button>`;
@@ -175,10 +172,11 @@ function peoplePage(){
   const title=pageHeader(t('一路同行的人'),t('人物关系图谱'),
     e(t('{period} · 选择人物查看同框照片和手动记录的关系。',{period:yearLabel()})),
     state.summary?.has_local_photos?`<button class="button primary" data-action="analyze-faces">${icon('people')}${e(t('归类本地人像'))}</button>`:'');
-  if(!g||!center)return title+(state.summary?.people?
+  const period=state.summary?.assets?timeChooser(state,state.summary,true):'';
+  if(!g||!center)return title+period+(state.summary?.people?
     empty(t('这一段时光没有人像记录'),t('请切换年份查看其他人物。')):
     empty(t('还没有归类的人像'),t('先连接照片目录，再同意本地人像分析。不会查询陌生人身份，也不会自动推断你们的真实关系。')));
-  return title+graphExplorer(g,center,graphLayer,!isDemo&&!isDesktop,(state.summary?.people??0)>1);
+  return title+period+graphExplorer(g,center,graphLayer,!isDemo&&!isDesktop,(state.summary?.people??0)>1);
 }
 async function focusPerson(id:string,fromSelect=false){
   if(modal.open)modal.close();
@@ -261,7 +259,7 @@ async function fetchTimeline(session:string|undefined,offset=0,depth=60) {
   // Preserve already loaded pages when editing a story or correcting a date.
   while(serial===revision && page.items.length<Math.min(depth,page.total-offset)){
     const next=await rpc<Timeline>('timeline',{
-      ...params,offset:offset+page.items.length,limit:Math.min(120,depth-page.items.length),include_months:false
+      ...params,offset:offset+page.items.length,limit:Math.min(120,depth-page.items.length),include_months:false,include_companions:false
     });
     if(!next.items.length)break;
     page.items.push(...next.items);
@@ -279,6 +277,9 @@ async function updateTimeline(append=false) {
       const ids=new Set(previous.items.map(a=>a.id));
       result.items=[...previous.items,...result.items.filter(a=>!ids.has(a.id))];
       result.months=previous.months;
+      result.companions=previous.companions;
+      result.companion_count=previous.companion_count;
+      result.selected_people=previous.selected_people;
     }
     state.timeline=result;
     render();
@@ -303,10 +304,10 @@ async function refresh(retainDepth=false){
     }
     if(state.month==='unknown'&&!status.vault.unknown_dates)state.month='all';
     const graphRequest=state.view==='people'?
-      rpc<Graph>('graph',{year:state.year,focus_id:graphFocus,auto_focus:true,...vaultScope(session)}):Promise.resolve(null);
+      rpc<Graph>('graph',{...spanDates(state),focus_id:graphFocus,auto_focus:true,...vaultScope(session)}):Promise.resolve(null);
     const peopleRequest=state.view==='people'?graphRequest.then(g=>g?.nodes??[]):
-      state.view==='settings'?Promise.resolve([]):
-      rpc<Person[]>('people',{year:state.view==='stories'?'all':state.year,...vaultScope(session)});
+      state.view!=='stories'?Promise.resolve([]):
+      rpc<Person[]>('people',vaultScope(session));
     const [people,timeline,graph,stories,drafts]=await Promise.all([
       peopleRequest,
       state.view==='timeline'?fetchTimeline(session,0,retainDepth?state.timeline.items.length:60):Promise.resolve(state.timeline),
@@ -412,7 +413,7 @@ async function writeStory(assetIds:string[]=[],story?:Story,draftId?:string) {
   const session = editorSession(state.status);
   const draft = draftId ? await rpc<StoryDraft>('draft.get',{vault_session:session,draft_id:draftId}) : undefined;
   // A year filter must never silently remove linked people outside that year.
-  const people = state.year==='all'||state.view==='stories'?state.people:await rpc<Person[]>('people',vaultScope(session));
+  const people = state.view==='stories'?state.people:await rpc<Person[]>('people',vaultScope(session));
   if (closeEditor || session !== editorSession(state.status)) return;
   closeEditor = openStoryEditor({
     modal,session,people,assetIds,story,draft,hydrate:hydrateImages,hasAssets:Boolean(state.summary?.assets),
@@ -476,12 +477,13 @@ async function relate(id:string,link?:Graph['relationships'][number]){
     if(state.view==='people'){
       graphLayer='all';
       // A save outside the selected year should still reveal the new record.
-      const {year,people}=state;
+      const {year,start_date:first,end_date:last}=spanDates(state);
+      const people=state.people;
       const {start_date:start,end_date:end}=values;
       const peer=link?(graphFocus===link.a?link.b:link.a):data.get('b');
       const seen=people.some(p=>p.id===peer&&p.count>0)&&people.some(p=>p.id===graphFocus&&p.count>0);
-      const visible=year==='all'||(year==='unknown'||(!start&&!end)?seen:
-        (!start||String(start).slice(0,4)<=year)&&(!end||String(end).slice(0,4)>=year));
+      const visible=(!first&&year==='all')||(year==='unknown'||(!start&&!end)?seen:
+        (!start||String(start)<=(last??year+'-12-31'))&&(!end||String(end)>=(first??year+'-01-01')));
       if(!visible){
         resetFilters();
         toast(t('关系已保存，已切换到全部时光查看。'));
@@ -537,14 +539,29 @@ async function handleClick(target:HTMLElement){
   if(d.reveal){await revealAsset(d.reveal,vaultScope());return;}
   if(d.writeFor){await writeStory([d.writeFor]);return;}
   if(d.filterPerson){
-    const year=state.year;
-    resetFilters();state.year=year;state.person=d.filterPerson;state.companion=d.companion??null;
+    const {year,start,end,month}=state;
+    resetFilters();Object.assign(state,{year,start,end,month});state.person=d.filterPerson;state.companion=d.companion??null;
     state.view='timeline';modal.close();await refresh();root.querySelector('main')?.scrollTo(0,0);return;
   }
   if(d.relate){await relate(d.relate);return;}
   if(d.merge){const merge=modal.querySelector<HTMLSelectElement>('#merge-target')?.value;if(!merge){toast(t("请先选择要合并的分组。"));return;}if(!window.confirm(t("将两个分组合并到此人物，并保留关联故事。确认是同一个人吗？")))return;await rpc('person.merge',{keep:d.merge,merge,...vaultScope()});imageCache.clear();await refresh();await showPerson(d.merge);return;}
   if(d.split){const name=window.prompt(t("将这个人像拆分为新人物。可填写名字，也可留空。"));if(name===null)return;const result=await rpc<{person_id:string}>('face.split',{face_id:d.split,name,...vaultScope()});await refresh();await showPerson(result.person_id);return;}
   switch(d.action){
+    case 'pick-time':{
+      if(!state.summary)return;
+      const graph=state.view==='people';
+      const filters=graph?{...freshFilters(),year:state.year,month:state.month,start:state.start,end:state.end}:state;
+      choosePeriod(modal,state.summary,filters,vaultScope(),span=>{
+        clearTimeout(searchTimer);
+        Object.assign(state,span,{person:null,companion:null});
+        void refresh().then(()=>{
+          root.querySelector<HTMLElement>('[data-action=pick-time]')?.focus({preventScroll:true});
+          root.querySelector('main')?.scrollTo(0,0);
+        });
+      });
+      break;
+    }
+    case 'all-time':await selectYear('all');break;
     case 'dismiss-scan':
       dismissedScan=state.lastJob?.id;
       target.closest('.import-summary')?.remove();

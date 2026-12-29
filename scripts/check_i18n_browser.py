@@ -127,6 +127,13 @@ def main():
                 demo.get_by_text('2 / 3',exact=True).wait_for()
                 demo.keyboard.press('Escape')
                 demo.locator('.nav-main [data-view=people]').click()
+                # The selected October follows the graph and the pair's photos.
+                demo.locator('[data-companion="person1"]').click()
+                demo.wait_for_function("document.querySelectorAll('.memory-card').length===2")
+                assert demo.locator('#filter-month').input_value()=='2023-10'
+                demo.locator('[data-action=reset-filters]').click()
+                demo.wait_for_function("document.querySelectorAll('.memory-card').length===12")
+                demo.locator('.nav-main [data-view=people]').click()
                 demo.locator('[data-companion="person1"]').click()
                 demo.wait_for_function("document.querySelectorAll('.memory-card').length===4")
                 demo.locator('.nav-main [data-view=stories]').click()

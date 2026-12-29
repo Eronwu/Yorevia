@@ -36,6 +36,10 @@ const demoAssets=demoRecords.map(([id,captured_at,title,kind,ids,note])=>({
 }));
 export const demoSummary:Summary={
   path:'示例资料 · 不读取本地文件',assets:demoAssets.length,has_local_photos:false,
+  periods:[...new Set(demoAssets.flatMap(a=>a.captured_at?[a.captured_at.slice(0,4)]:[]))].sort().reverse().map(year=>{
+    const dates=demoAssets.flatMap(a=>a.captured_at?.startsWith(year)?[a.captured_at]:[]).sort();
+    return {year,count:dates.length,first:dates[0]!,last:dates.at(-1)!};
+  }),
   people:demoPeople.length,stories:demoStories.length,years:['2023','2020','2016','2012','2008'],unknown_dates:1,sources:[]
 };
 
@@ -63,14 +67,20 @@ function demoTimeline(records:typeof demoAssets,p:Record<string,unknown>):Timeli
     return !p.month||p.month==='all'||key===p.month;
   });
   const offset=Number(p.offset??0),limit=Number(p.limit??60);
+  const companions=demoPeople.map(person=>({...person,count:matches.filter(a=>a.people.includes(person)).length}))
+    .filter(p=>p.count).sort((a,b)=>b.count-a.count);
   return {items:matches.slice(offset,offset+limit),offset,limit,total:matches.length,
+    ...(p.include_companions?{companions,companion_count:companions.length,
+      selected_people:demoPeople.filter(person=>[p.person_id,p.with_person_id].includes(person.id))}:{}),
     months:[...totals].map(([month,count])=>({month,count}))};
 }
 
 export async function demoCall<T>(method:string,p:Record<string,unknown>):Promise<T>{
   let result:unknown;
   const year=String(p.year??'all');
-  const records=demoAssets.filter(a=>year==='all'||(year==='unknown'?!a.captured_at:a.captured_at?.startsWith(year)));
+  const start=String(p.start_date??''),end=String(p.end_date??'');
+  const records=demoAssets.filter(a=>(year==='all'||(year==='unknown'?!a.captured_at:a.captured_at?.startsWith(year)))&&
+    (!start||(a.captured_at&&a.captured_at>=start&&a.captured_at<=end)));
   const people=demoPeople.map(person=>({...person,...demoDates(records.filter(a=>a.people.includes(person)))}))
     .sort((a,b)=>b.count-a.count);
   const seen=people.filter(person=>person.count>0);
@@ -79,9 +89,9 @@ export async function demoCall<T>(method:string,p:Record<string,unknown>):Promis
   else if(method==='timeline')result=demoTimeline(records,p);
   else if(method==='people')result=seen;
   else if(method==='graph'){
-    const dated=year!=='all'&&year!=='unknown';
+    const dated=!!start||year!=='all'&&year!=='unknown';
     const labels=demoRelations.filter(r=>!dated||
-      ((!r.start_date||r.start_date.slice(0,4)<=year)&&(!r.end_date||r.end_date.slice(0,4)>=year)));
+      ((!r.start_date||r.start_date<=(end||year+'-12-31'))&&(!r.end_date||r.end_date>=(start||year+'-01-01'))));
     const recorded=new Set(labels.filter(r=>r.start_date||r.end_date).flatMap(r=>[r.a,r.b]));
     const nodes=dated?people.filter(person=>person.count||recorded.has(person.id)):seen;
     const visible=new Set(nodes.map(person=>person.id));

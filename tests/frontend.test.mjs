@@ -71,7 +71,7 @@ test('pagination keeps the exact same filters and asks for facets only once',()=
   assert.equal(first.query,'abc');
   assert.equal(first.person_id,'A');
   assert.equal(first.with_person_id,'B');
-  assert.deepEqual(second,{...first,include_months:false,offset:60});
+  assert.deepEqual(second,{...first,include_months:false,include_companions:false,offset:60});
 });
 test('demo uses actual co-occurrences and story links for drill-down and search',async()=>{
   const graph=await demoCall('graph',{focus_id:'person0',year:'2023'});

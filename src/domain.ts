@@ -33,4 +33,4 @@ export function graphPositions(count:number,width=960,height=580):{x:number;y:nu
   });
 }
 
-export function avatar(p:Person,size=''):string{return `<span class="avatar ${size}" aria-hidden="true">${p.face_id?`<img data-face="${escapeHTML(p.face_id)}" alt="">`:`<span>${escapeHTML(p.name?.slice(0,1)||'·')}</span>`}</span>`;}
+export function avatar(p:Pick<Person,'name'|'face_id'>,size=''):string{return `<span class="avatar ${size}" aria-hidden="true">${p.face_id?`<img data-face="${escapeHTML(p.face_id)}" alt="">`:`<span>${escapeHTML(p.name?.slice(0,1)||'·')}</span>`}</span>`;}

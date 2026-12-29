@@ -5,6 +5,8 @@ import type {Asset,Person,Timeline} from './types.js';
 
 export interface TimelineFilters {
   year:string;
+  start:string;
+  end:string;
   month:string;
   query:string;
   person:string|null;
@@ -15,13 +17,13 @@ export interface TimelineFilters {
 }
 
 export function freshFilters():TimelineFilters {
-  return {year:'all', month:'all', query:'', person:null, companion:null, kind:'all', linked:'all', order:'newest'};
+  return {year:'all', start:'', end:'', month:'all', query:'', person:null, companion:null, kind:'all', linked:'all', order:'newest'};
 }
 
 export function timelineParams(f:TimelineFilters, offset=0) {
   return {
-    year:f.year, month:f.month, kind:f.kind, stories:f.linked, order:f.order, query:f.query.trim(),
-    person_id:f.person, with_person_id:f.companion, include_months:offset===0, include_excerpt:true,
+    year:f.year, month:f.month, ...(f.start?{start_date:f.start,end_date:f.end}:{}), kind:f.kind, stories:f.linked, order:f.order, query:f.query.trim(),
+    person_id:f.person, with_person_id:f.companion, include_months:offset===0, include_companions:offset===0, include_excerpt:true,
     limit:60, offset
   };
 }
@@ -47,10 +49,10 @@ export function timelineControls(s:TimelineState,year:string,expanded=false) {
   // Preserve the chosen month, even when a second filter has no results in it.
   if(month!=='all'&&!months.some(([key])=>key===month))months.push([month,labelMonth(month)+' · 0']);
   const names=[person,companion].filter(Boolean).map(id=>{
-    const p=s.people.find(p=>p.id===id);
+    const p=timeline.selected_people?.find(p=>p.id===id)??s.people.find(p=>p.id===id);
     return p?personName(p):t('未命名人物');
   });
-  const active=person||s.query||s.year!=='all'||month!=='all'||kind!=='all'||linked!=='all'||order!=='newest';
+  const active=person||s.query||s.start||s.year!=='all'||month!=='all'||kind!=='all'||linked!=='all'||order!=='newest';
   return `<section class="timeline-tools" aria-label="${e(t('筛选时光'))}">
     <div class="filterbar">
       <div class="filter-caption">

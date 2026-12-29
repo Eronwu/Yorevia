@@ -1,0 +1,95 @@
+/* Time is selected before people, and the same period travels into the graph. */
+.time-block,.time-chooser.compact {border:1px solid #d1d8c6;border-radius:12px;margin:0 0 22px;overflow:hidden;
+  background:linear-gradient(111deg,#edf0e5,#faf9f2 72%);color:#314b3d}
+.time-chooser {display:flex;align-items:center;min-width:0}
+.time-trigger {flex:1;min-width:0;text-align:left;display:flex;gap:16px;align-items:center;padding:15px 20px;color:inherit;background:none}
+.time-trigger:hover {background:#5869530b}
+.time-trigger:focus-visible,.time-clear:focus-visible {outline-offset:-4px}
+.calendar-mark {display:grid;place-items:center;width:37px;height:37px;background:#d9e1cf;color:#40593e;border-radius:50%;flex:none}
+.period-name {display:grid;gap:3px;min-width:0}
+.period-name small {font-size:11px;letter-spacing:1px;color:#5a704d}
+.period-name strong {font:500 19px/1.3 var(--serif);overflow-wrap:anywhere}
+.period-mini {display:flex;align-items:flex-end;gap:10px;flex:1;margin:0 clamp(8px,4.5vw,85px);color:#67765e;font:12px/1.2 var(--serif)}
+.period-mini i {height:32px;display:flex;align-items:flex-end;gap:clamp(1px,.35vw,7px);flex:1;overflow:hidden;justify-content:space-around;
+  background:linear-gradient(transparent 94%,#d3daca 94%)}
+.period-mini b {flex:1;max-width:12px;border-radius:3px 3px 0 0;background:#d2dac9}
+.period-mini b.active {background:#849b74}
+.choose-dates {display:flex;align-items:center;gap:8px;font:13px var(--sans);margin-left:auto;color:#42593b;white-space:nowrap}
+.choose-dates svg {width:16px;flex-shrink:0}
+.time-clear,.period-head button {display:grid;place-items:center;min-width:40px;height:40px;color:#435c42}
+.time-clear {margin-right:10px;border-left:1px solid #ced6c7}
+.period-people {padding:12px 18px 10px;background:#fffef88c;border-top:1px solid #d8dfd2}
+.period-people .strip-heading {margin:0 0 6px;gap:10px;color:#476047;flex-wrap:wrap}
+.period-people .strip-heading strong {font-size:12px;font-weight:500}
+.period-people .strip-heading small {font:12px var(--serif);padding-left:7px;opacity:.9}
+.period-people .text-button {font-size:12px;color:#476047;flex-shrink:0}
+.period-people .avatar-row {align-items:center;gap:clamp(14px,2vw,34px);padding:3px;scrollbar-width:thin}
+.period-people .person-mini {flex:none;min-width:0;flex-direction:row;gap:9px;text-align:left}
+.period-people .person-mini>.avatar {width:38px;height:38px;font-size:16px;border-width:2px}
+.period-people .person-mini>span:not(.avatar) {max-width:100px;display:grid;gap:2px}
+.period-people .person-mini span strong {white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:13px;font-weight:500;color:#314839}
+.period-people .person-mini span small {font:11px var(--sans);color:#68775f;margin:0}
+.period-people .hint {margin:8px 0 5px}
+.time-block .people-invitation {margin:0;border:0;border-top:1px solid #d8dfd2;border-radius:0}
+#modal:has(.period-panel) {width:min(680px,94vw);padding:0;max-height:94dvh;border-radius:16px;background:#fcfbf6}
+.period-panel {padding:clamp(18px,4vw,32px);min-width:0}
+.period-head,.period-foot {display:flex;align-items:center;justify-content:space-between;gap:14px}
+.period-panel .period-head h2 {font:500 27px/1.4 var(--serif);padding:0;margin:4px 0 0}
+.period-head .eyebrow {color:#63775b}
+.period-head button {border:1px solid #d3dcca;border-radius:50%;padding:0}
+.period-quick {display:flex;gap:8px;flex-wrap:wrap;margin:22px 0 16px}
+.period-quick button {padding:9px 15px;border:1px solid #d5dccd;border-radius:22px;color:#40563c;font-size:13px}
+.period-quick button[aria-pressed=true] {background:#3d5942;color:#fff;border-color:#3d5942}
+.period-picker {background:#eff1e7;border-radius:10px;margin:18px 0;padding:16px}
+.period-picker p {font-size:13px;color:#51694e;margin:0 0 12px}
+.year-chart {display:flex;overflow-x:auto;scrollbar-width:thin;padding:4px 0;user-select:none}
+.year-chart button {border-radius:5px;color:#6a7466;display:flex;align-items:center;justify-content:flex-end;
+  flex:1 0 54px;flex-direction:column;gap:7px;padding:8px 3px 7px;font-size:12px;outline-offset:-2px}
+.year-chart strong {font:14px var(--serif)}
+.year-chart span {font:12px var(--sans)}
+.year-chart i {display:block;width:34%;max-width:30px;background:#c5cebb;border-radius:4px 4px 0 0}
+.year-chart button[aria-pressed=true] {background:#dce5d4;color:#254531}
+.year-chart button[aria-pressed=true] i {background:#647f57}
+.year-chart button:hover,.year-chart button.anchor {background:#d0dcc3;color:#233a25}
+.year-chart button.anchor i {background:#37543d}
+.period-fields {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:end;gap:14px}
+.period-fields label {font-size:13px;color:#496042;min-width:0;display:grid;gap:8px}
+.period-fields input {display:block;min-width:0;width:100%;font:15px var(--sans);color:var(--ink);
+  padding:12px;border:1px solid #bdcab6;border-radius:8px;background:white}
+.period-fields span {align-self:end;margin-bottom:12px;color:#6e8566}
+.period-foot {margin-top:23px;border-top:1px solid var(--line);padding-top:20px;flex-wrap:wrap}
+.period-foot p {font-size:13px;line-height:1.6;margin:0;color:#496242}
+@media(max-width:900px) {
+  .period-mini {margin:0 8px}
+}
+@media(max-width:690px) {
+  .time-trigger {padding:13px;gap:9px}
+  .period-mini {display:none}
+  .period-name strong {font-size:16px}
+  .period-name small {font-size:10px}
+  .time-clear {min-width:32px;margin-right:3px}
+  .calendar-mark {width:32px;height:32px}
+  .period-people {padding:10px 12px}
+  .period-people .strip-heading {gap:5px}
+  .period-people .person-mini>.avatar {width:34px;height:34px}
+  .period-people .strip-heading .text-button {font-size:11px}
+  .period-people .person-mini {gap:6px}
+  .period-people .avatar-row {gap:17px}
+  .choose-dates {font-size:12px;gap:4px}
+  .period-panel .period-head h2 {font-size:23px}
+  .period-quick button {padding:8px 11px;font-size:12px}
+  .period-fields {grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px}
+  .period-fields input {font-size:13px;padding:10px 5px}
+  .period-fields span {display:none}
+  .period-foot .button {width:100%;justify-content:center}
+  .period-picker {padding:12px}
+  .year-chart button {flex-basis:49px}
+}
+@media(max-width:390px){
+  .choose-dates {font-size:0}
+  .period-fields input {padding:10px 3px}
+}
+@media(max-width:355px){
+  .period-fields {grid-template-columns:minmax(0,1fr)}
+  .period-people .strip-heading {align-items:flex-start}
+}
