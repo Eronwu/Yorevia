@@ -5,6 +5,9 @@ import type {Person, Story, StoryDraft} from './types.js';
 
 type DraftRef = Pick<StoryDraft,'draft_id'|'revision'>;
 type Outcome = 'save'|'copy'|'keep'|'discard';
+const staleDraft = '草稿已变更或移除。请重新打开草稿。';
+const changedVault = '资料库已切换。请复制未保存的文字，然后重新打开原资料库。';
+const changedStory = '故事已在其他窗口更新。请另存为新故事，保留两个版本。';
 interface EditorOptions {
   modal:HTMLDialogElement;
   session?:string;
@@ -87,7 +90,7 @@ export function openStoryEditor({modal, session, people, assetIds, story, draft,
   const original = JSON.stringify(values());
   function inform(kind:string, message:string) {
     status.dataset.draftState = kind;
-    status.textContent = message;
+    if (status.textContent !== message) status.textContent = message;
   }
   function beforeUnload(event:BeforeUnloadEvent) {
     if (edits !== persisted || busy) {
@@ -109,14 +112,14 @@ export function openStoryEditor({modal, session, people, assetIds, story, draft,
   }
   function handleConflict(err:unknown) {
     if (!(err instanceof Error)) return;
-    if (err.message === '草稿已变更或移除。请重新打开草稿。') {
+    if (err.message === staleDraft) {
       // Do not write or remove the other tab's revision. Keep the text here,
       // allowing this window to save its own draft or a separate story.
       ref = undefined;
       conflict = 'draft';
       persisted = -1;
       copy.hidden = false;
-    } else if (err.message === '资料库已切换。请复制未保存的文字，然后重新打开原资料库。') {
+    } else if (err.message === changedVault) {
       ref = undefined;
       conflict = 'vault';
       persisted = -1;
@@ -140,7 +143,7 @@ export function openStoryEditor({modal, session, people, assetIds, story, draft,
   form.addEventListener('input', () => {
     edits++;
     if (!session) return;
-    if (!ref && !writing && JSON.stringify(values()) === original) {
+    if (!ref && !writing && !conflict && JSON.stringify(values()) === original) {
       clearTimeout(timer);
       timer = undefined;
       persisted = edits;
@@ -173,10 +176,17 @@ export function openStoryEditor({modal, session, people, assetIds, story, draft,
       // Resolve an earlier revision before saving, keeping or deleting this one.
       await writing;
       if (conflict==='vault' && outcome!=='discard') {
-        throw new Error(t('资料库已切换。请复制未保存的文字，然后重新打开原资料库。'));
+        throw new Error(changedVault);
       }
       if (outcome === 'keep') {
-        await store();
+        // An unedited draft may have been saved or discarded by another tab.
+        // Check before promising the user it is still available.
+        if (ref && persisted === edits) {
+          const current = await rpc<DraftRef>('draft.get', {...scope, draft_id:ref.draft_id});
+          if (current.revision !== ref.revision) throw new Error(staleDraft);
+        } else {
+          await store();
+        }
         exit(ref ? t('草稿已保存，可在「故事手记」中继续写。') : undefined);
       } else if (outcome === 'discard') {
         if (ref) await rpc('draft.discard', {...scope, ...ref});
@@ -191,7 +201,7 @@ export function openStoryEditor({modal, session, people, assetIds, story, draft,
       const message = translateError(err);
       warning.textContent = message;
       if (outcome === 'keep') inform('error', t('草稿未保存。{reason}', {reason:message}));
-      if (outcome === 'save' && err instanceof Error && err.message === '故事已在其他窗口更新。请另存为新故事，保留两个版本。') copy.hidden = false;
+      if (outcome === 'save' && err instanceof Error && err.message === changedStory) copy.hidden = false;
       if (outcome === 'save' && !conflict && session && edits !== persisted) timer = setTimeout(autosave, 350);
       warning.scrollIntoView({block:'nearest'});
     } finally {
