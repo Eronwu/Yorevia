@@ -25,7 +25,7 @@ export async function showBaidu(modal:HTMLDialogElement, beginJob:(method:string
   let timer:ReturnType<typeof setTimeout>|undefined;
   const stopAuth=()=>{if(timer)clearTimeout(timer);const attempt=authAttempt;authAttempt=null;if(attempt)void rpc('baidu.auth.cancel',{attempt}).catch(()=>{});};
   modal.addEventListener('close',()=>{generation++;stopAuth();const input=modal.querySelector<HTMLInputElement>('input[type=password]');if(input)input.value='';},{once:true});
-  const shell=(body:string)=>{modal.innerHTML=`<button class="modal-close" data-action="close-modal" aria-label="${e(t('关闭'))}">×</button><h2>${e(t('百度网盘 · 开发者预览'))}</h2>${body}<p role="alert" id="baidu-error"></p>`;};
+  const shell=(body:string)=>{modal.innerHTML=`<button class="modal-close" data-action="close-modal" aria-label="${e(t('关闭'))}">×</button><h2 id="modal-title">${e(t('百度网盘 · 开发者预览'))}</h2>${body}<p role="alert" id="baidu-error"></p>`;};
   const failure=(err:unknown)=>{const el=modal.querySelector('#baidu-error');if(el)el.textContent=err instanceof Error || typeof err === 'string' ? translateError(err) : t('网盘请求失败');};
   const authorize=async()=>{
     const gen=++generation;stopAuth();const attempt=crypto.randomUUID();authAttempt=attempt;

@@ -48,31 +48,81 @@ function languagePicker(){
 }
 function shell(){
   const s=state.summary;
+  if (!s) return welcome();
   const names:{id:View;name:string;en:string}[]=[{id:'timeline',name:t("人生长廊"),en:'TIMELINE'},{id:'people',name:t("同行的人"),en:'PEOPLE'},{id:'stories',name:t("故事手记"),en:'STORIES'}];
-  return `<aside class="sidebar"><button class="brand" data-action="home">${brand}<span>Yorevia${locale()==='zh-CN'?'<small>往 途</small>':''}</span></button>
-    <nav class="nav-main" aria-label="${e(t("主要视图"))}">${names.map(n=>`<button class="nav-item ${state.view===n.id?'active':''}" data-view="${n.id}">${icon(n.id)}<span>${n.name}${locale()==='zh-CN'?`<small>${n.en}</small>`:''}</span>${state.view===n.id?'<i></i>':''}</button>`).join('')}</nav>
-    <div class="year-nav"><div class="eyebrow">${e(t("人生篇章"))}</div><button class="year ${state.year==='all'?'selected':''}" data-year="all">${e(t("全部时光"))}<span>—</span></button>
-      ${(s?.years||[]).map(y=>`<button class="year ${state.year===y?'selected':''}" data-year="${e(y)}">${e(y)}<span>·</span></button>`).join('')}
-      ${(s?.unknown_dates||0)>0?`<button class="year muted ${state.year==='unknown'?'selected':''}" data-year="unknown">${e(t("时间待确认"))}<span>${s!.unknown_dates}</span></button>`:''}</div>
-    <div class="sidebar-bottom"><button class="nav-item ${state.view==='settings'?'active':''}" data-view="settings">${icon('settings')}<span>${e(t("资料与隐私"))}</span></button><div class="local-note">${icon('lock')}<span>${e(t("记忆留在你的设备上"))}<br><small>${e(t("无账号 · 无上传 · 无遥测"))}</small></span></div></div></aside>
+  return `<aside class="sidebar"><button class="brand" data-action="home" aria-label="Yorevia">${brand}<span>Yorevia${locale()==='zh-CN'?'<small>往 途</small>':''}</span></button>
+    <nav class="nav-main" aria-label="${e(t("主要视图"))}">${names.map(n=>`<button class="nav-item ${state.view===n.id?'active':''}" data-view="${n.id}" aria-label="${e(n.name)}" title="${e(n.name)}" ${state.view===n.id?'aria-current="page"':''}>${icon(n.id)}<span>${n.name}${locale()==='zh-CN'?`<small>${n.en}</small>`:''}</span>${state.view===n.id?'<i></i>':''}</button>`).join('')}</nav>
+    <div class="year-nav"><div class="eyebrow">${e(t("人生篇章"))}</div><button class="year ${state.year==='all'?'selected':''}" data-year="all" aria-pressed="${state.year==='all'}">${e(t("全部时光"))}<span>—</span></button>
+      ${(s?.years||[]).map(y=>`<button class="year ${state.year===y?'selected':''}" data-year="${e(y)}" aria-pressed="${state.year===y}">${e(y)}<span>·</span></button>`).join('')}
+      ${(s?.unknown_dates||0)>0?`<button class="year muted ${state.year==='unknown'?'selected':''}" data-year="unknown" aria-pressed="${state.year==='unknown'}">${e(t("时间待确认"))}<span>${s!.unknown_dates}</span></button>`:''}</div>
+    <div class="sidebar-bottom"><button class="nav-item ${state.view==='settings'?'active':''}" data-view="settings" aria-label="${e(t('资料与隐私'))}" title="${e(t('资料与隐私'))}" ${state.view==='settings'?'aria-current="page"':''}>${icon('settings')}<span>${e(t("资料与隐私"))}</span></button><div class="local-note">${icon('lock')}<span>${e(t("记忆留在你的设备上"))}<br><small>${e(t("无账号 · 无上传 · 无遥测"))}</small></span></div></div></aside>
     <main><header class="topbar"><span class="breadcrumb">${e(t("我的人生"))} <span>/</span> ${names.find(n=>n.id===state.view)?.name||t("资料与隐私")}</span><div class="top-actions">${isDemo?`<span class="demo-tag">${e(t("虚构示例 · 只读"))}</span><button class="text-button" data-action="exit-demo">${e(t("退出示例"))}</button>`:`<span class="privacy-dot">${isDesktop?t("本地模式"):isLocalWeb?t("本地网页版"):t("本地开发预览")}</span>`}<button class="button primary small" data-action="add-source">${icon('plus')}${e(t("连接资料"))}</button></div></header>
-      <section id="content">${renderPage()}</section><footer class="footer">${e(t("你的人生，你的记忆，你的文件。"))}<span>Yorevia · 0.1 Alpha</span></footer></main>
-      ${state.job?`<aside class="job" aria-live="polite"><span class="spinner"></span><div><strong>${e(state.job.label)}</strong><small>${state.job.done} / ${state.job.total||'…'} ${e(t("· 本地整理 / 已选网盘文件下载"))}</small><progress max="${state.job.total||1}" value="${state.job.done}"></progress></div><button class="text-button" data-action="cancel-job">${e(t("取消"))}</button></aside>`:''}`;
+      <section id="content">${renderPage()}</section><footer class="footer">${e(t("你的人生，你的记忆，你的文件。"))}<span>Yorevia · ${e(state.status?.version || '0.1.1-alpha.1')}</span></footer></main>
+      ${state.job?`<aside class="job" aria-live="polite"><span class="spinner"></span><div><strong>${e(jobLabel(state.job))}</strong><small>${state.job.done} / ${state.job.total||'…'} ${e(jobActivity(state.job))}</small><progress max="${state.job.total||1}" value="${state.job.done}"></progress></div><button class="text-button" data-action="cancel-job">${e(t("取消"))}</button></aside>`:''}`;
 }
-function render(){const scroll=document.querySelector('main')?.scrollTop||0;root.innerHTML=shell();const main=document.querySelector('main');if(main)main.scrollTop=scroll;hydrateImages();}
-function welcome(){return `<div class="welcome">${languagePicker()}${state.status?.local_web_startup_error?`<p class="warning" role="status">${e(t("未能打开上次的资料库。请确认磁盘已连接且资料库未在其他进程打开，或重新选择。没有创建新库。"))}</p>`:''}<div class="eyebrow">${e(t("私人的人生地图"))}</div><h1>${e(t("散落的记忆，"))}<br>${e(t("终会成为"))}${locale()==='en'?' ':''}<span>${e(t("来时的路。"))}</span></h1><p>${e(t("不必从第一句话开始。"))}<br>${e(t("连接你的照片、视频和旧日文字，"))}<br>${e(t("沿着时光，重新看见曾经同行的人。"))}</p><button class="button primary large" data-action="open-vault">${icon('folder')}${e(t("创建或打开人生资料库"))}${icon('arrow')}</button><a class="quiet-link" href="?demo=1">${e(t("先漫步一段示例人生 ↗"))}</a><div class="welcome-art" aria-hidden="true"><div class="art-ring ring-one"></div><div class="art-ring ring-two"></div><div class="paper-card card-one"><span>2008</span><i></i><small>${e(t("在某处开始。"))}</small></div><div class="paper-card card-two"><span>2016</span><i></i><small>${e(t("一路同行的人。"))}</small></div><div class="paper-card card-three"><span>2023</span><i></i><small>${e(t("仍在路上。"))}</small></div></div><div class="welcome-promise">${icon('leaf')}${e(t("原始文件保持原位。故事、头像与索引，都属于你。"))}</div></div>`;}
+function render() {
+  const scroll = root.querySelector('main')?.scrollTop ?? 0;
+  const focus = root.querySelector<HTMLElement>('.sidebar button:focus');
+  const view = focus?.dataset.view;
+  const year = focus?.dataset.year;
+  root.innerHTML = shell();
+  const main = root.querySelector('main');
+  if (main) main.scrollTop = scroll;
+  // An async refresh (for example after closing a draft) must not take focus
+  // from a keyboard user midway through selecting another view.
+  const selector = view ? `[data-view="${CSS.escape(view)}"]` :
+    year ? `[data-year="${CSS.escape(year)}"]` : focus?.dataset.action==='home' ? '.brand' : '';
+  if (selector) root.querySelector<HTMLButtonElement>(`.sidebar ${selector}`)?.focus({preventScroll:true});
+  void hydrateImages();
+}
+function welcome(){
+  const offline = state.status?.local_web_startup_error;
+  return `<main class="landing">
+    <header><div class="brand">${brand}<span>Yorevia${locale()==='zh-CN'?'<small>往 途</small>':''}</span></div>${languagePicker()}</header>
+    <section class="welcome">
+      <div class="eyebrow">${e(t("私人的人生地图"))}</div>
+      <h1>${e(t("散落的记忆，"))}<br>${e(t("终会成为"))}${locale()==='en'?' ':''}<span>${e(t("来时的路。"))}</span></h1>
+      <p>${e(t("连接你的照片、视频和旧日文字，"))}<br>${e(t("沿着时光，重新看见曾经同行的人。"))}</p>
+      ${offline?`<p class="warning" role="status">${e(t("未能打开上次的资料库。请确认磁盘已连接且资料库未在其他进程打开，或重新选择。没有创建新库。"))}</p>`:''}
+      <button class="button primary large" data-action="open-vault" aria-describedby="vault-guide">
+        ${icon('folder')}${e(offline?t("重新选择资料库"):t("创建或打开人生资料库"))}${icon('arrow')}
+      </button>
+      <p id="vault-guide">${e(t("先选一个文件夹保存故事和索引，稍后再选原始照片。"))}<br>
+        ${e(t("新建时会在所选位置创建 YoreviaVault 文件夹。"))}</p>
+      <a class="quiet-link" href="?demo=1">${e(t("先漫步一段示例人生 ↗"))}</a>
+      <div class="welcome-art" aria-hidden="true"><div class="art-ring ring-one"></div><div class="art-ring ring-two"></div><div class="paper-card card-one"><span>2008</span><i></i><small>${e(t("在某处开始。"))}</small></div><div class="paper-card card-two"><span>2016</span><i></i><small>${e(t("一路同行的人。"))}</small></div><div class="paper-card card-three"><span>2023</span><i></i><small>${e(t("仍在路上。"))}</small></div></div>
+      <div class="welcome-promise">${icon('leaf')}${e(t("原始文件保持原位。故事、头像与索引，都属于你。"))}</div>
+    </section>
+  </main>`;
+}
+function firstImport(s:Summary) {
+  const tried = s.sources.length > 0;
+  return `${draftLinks()}<section class="first-import">
+    <div class="eyebrow">${icon('check')}${e(t("资料库已就绪"))}</div>
+    <h1>${e(tried?t("还没找到可显示的资料"):t("从照片文件夹开始"))}</h1>
+    <p>${e(tried?t("请检查目录中是否有支持的文件，或在「资料与隐私」中查看任务记录。"):
+      t("选择存放照片、视频或文字的文件夹。子文件夹也会一起整理，原件保留在原处。"))}</p>
+    <div class="import-actions">
+      <button class="button primary large" data-action="local-source" ${state.job?'disabled':''}>${icon('folder')}${e(t("选择原始资料文件夹"))}</button>
+      <button class="text-button" data-action="write-story">${icon('stories')}${e(t("写下一段故事"))}</button>
+    </div>
+    ${tried?`<button class="text-button" data-view="settings">${e(t("资料与隐私"))} ${icon('arrow')}</button>`:''}
+    <div class="import-note">${icon('lock')}${e(t("你可以随时连接更多文件夹。人像分析需要单独同意。"))}</div>
+  </section>`;
+}
 function pageHeader(eyebrow:string,title:string,description:string,extra=''){return `<div class="page-heading"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p>${description}</p></div>${extra}</div>`;}
 function empty(title:string,body:string,button=''){return `<div class="empty"><span class="empty-mark">${brand}</span><h3>${title}</h3><p>${body}</p>${button}</div>`;}
-function filterBar(){const person=state.people.find(p=>p.id===state.person);return `<div class="filterbar"><div class="filter-caption">${e(yearLabel())}<span> / ${state.timeline.total} ${e(t("份资料"))}</span>${person?`<button class="chip" data-action="clear-person">${e(personName(person))} ×</button>`:''}</div><label class="search">${icon('search')}<input id="search" placeholder="${e(t("寻找一段记忆…"))}" value="${e(state.query)}" aria-label="${e(t("搜索标题、日记和故事"))}"></label></div>`;}
+function filterBar(){const person=state.people.find(p=>p.id===state.person);return `<div class="filterbar"><div class="filter-caption">${e(yearLabel())}<span> / ${state.timeline.total} ${e(locale()==='en'&&state.timeline.total===1?'item':t("份资料"))}</span>${person?`<button class="chip" data-action="clear-person">${e(personName(person))} ×</button>`:''}</div><label class="search">${icon('search')}<input id="search" placeholder="${e(t("寻找一段记忆…"))}" value="${e(state.query)}" aria-label="${e(t("搜索标题、日记和故事"))}"></label></div>`;}
 function renderPage():string{
-  if(!state.summary)return welcome();
+  if(!state.summary)return '';
   if(state.view==='settings')return settingsPage();
   if(state.view==='people')return peoplePage();
   if(state.view==='stories')return storiesPage();
+  if(state.summary.assets===0)return firstImport(state.summary);
   const selected=state.year!=='all'&&state.year!=='unknown';
   const heading=selected?`${e(state.year)}<span class="title-divider"> / </span>${e(t("沿途，有你们。"))}`:`${e(t("把时光，"))}${locale()==='en'?' ':''}<span>${e(t("重新连起来。"))}</span>`;
-  const peopleStrip=state.people.length?`<section class="people-strip"><div class="strip-heading"><span>${e(t("这一段时光的同行者"))}</span><button class="text-button" data-view="people">${e(t("展开人物图谱"))} ${icon('arrow')}</button></div><div class="avatar-row">${state.people.slice(0,8).map(p=>`<button class="person-mini" data-person="${e(p.id)}">${avatar(p)}<span>${e(personName(p))}</span><small>${p.count} ${e(t("份影像"))}</small></button>`).join('')}<button class="person-mini add-person" data-action="analyze-faces"><span class="avatar">${icon('plus')}</span><span>${e(t("归类更多人像"))}</span><small>${e(t("仅本地分析"))}</small></button></div></section>`:`<section class="people-invitation">${icon('people')}<div><strong>${e(t("找回那些曾经同行的人"))}</strong><p>${e(t("你同意后，照片中的人像将在本地归类。名字与真实关系，由你来确认。"))}</p></div><button class="button secondary" data-action="analyze-faces">${e(t("开始本地人像分析"))}</button></section>`;
-  const grid=groupAssets(state.timeline.items).map(([key,items])=>`<section class="timeline-group"><div class="month-label"><span class="time-dot"></span><h2>${labelMonth(key)}</h2><small>${items.length} ${e(t("份记忆"))}</small></div><div class="memory-grid">${items.map(a=>`<button class="memory-card ${a.kind==='note'?'note-card':''}" data-asset="${e(a.id)}"><div class="memory-image">${(a.thumb||a.remote_photo)?`<img ${a.remote_photo?'data-remote-photo="1"':''} data-media="${e(a.id)}" alt="${e(a.title)}">`:`<div class="media-placeholder">${icon(a.kind==='note'?'stories':a.kind==='video'?'play':'photo')}<span>${a.kind==='note'?t("那时写下的话"):t("暂时没有预览")}</span></div>`}${a.kind==='video'?`<span class="video-mark">${icon('play')}</span>`:''}${!a.available?`<span class="offline-tag">${e(t("原文件离线"))}</span>`:''}</div><div class="memory-caption"><span>${e(a.title)}</span><small>${a.captured_at?e(a.captured_at.slice(0,10)):t("日期待确认")}<i> ${a.story_count?t("· 已有故事"):a.people_count?`· ${a.people_count} ${e(t("位人物"))}`:''}</i></small></div></button>`).join('')}</div></section>`).join('');
+  const peopleStrip=!state.people.length && !state.summary.has_local_photos ? '' : state.people.length?`<section class="people-strip"><div class="strip-heading"><span>${e(t("这一段时光的同行者"))}</span><button class="text-button" data-view="people">${e(t("展开人物图谱"))} ${icon('arrow')}</button></div><div class="avatar-row">${state.people.slice(0,8).map(p=>`<button class="person-mini" data-person="${e(p.id)}">${avatar(p)}<span>${e(personName(p))}</span><small>${p.count} ${e(t("份影像"))}</small></button>`).join('')}<button class="person-mini add-person" data-action="analyze-faces"><span class="avatar">${icon('plus')}</span><span>${e(t("归类更多人像"))}</span><small>${e(t("仅本地分析"))}</small></button></div></section>`:`<section class="people-invitation">${icon('people')}<div><strong>${e(t("找回那些曾经同行的人"))}</strong><p>${e(t("你同意后，照片中的人像将在本地归类。名字与真实关系，由你来确认。"))}</p></div><button class="button secondary" data-action="analyze-faces">${e(t("开始本地人像分析"))}</button></section>`;
+  const grid=groupAssets(state.timeline.items).map(([key,items])=>`<section class="timeline-group"><div class="month-label"><span class="time-dot"></span><h2>${labelMonth(key)}</h2><small>${items.length} ${e(locale()==='en'&&items.length===1?'memory':t("份记忆"))}</small></div><div class="memory-grid">${items.map(a=>`<button class="memory-card ${a.kind==='note'?'note-card':''}" data-asset="${e(a.id)}"><div class="memory-image">${(a.thumb||a.remote_photo)?`<img ${a.remote_photo?'data-remote-photo="1"':''} data-media="${e(a.id)}" alt="${e(a.title)}">`:`<div class="media-placeholder">${icon(a.kind==='note'?'stories':a.kind==='video'?'play':'photo')}<span>${a.kind==='note'?t("那时写下的话"):t("暂时没有预览")}</span></div>`}${a.kind==='video'?`<span class="video-mark">${icon('play')}</span>`:''}${!a.available?`<span class="offline-tag">${e(t("原文件离线"))}</span>`:''}</div><div class="memory-caption"><span>${e(a.title)}</span><small>${a.captured_at?e(a.captured_at.slice(0,10)):t("日期待确认")}<i> ${a.story_count?t("· 已有故事"):a.people_count?`· ${a.people_count} ${e(t("位人物"))}`:''}</i></small></div></button>`).join('')}</div></section>`).join('');
   return pageHeader(t("慢慢拾起人生片段"),heading,t("照片不只是过去的画面，也是人与人之间，尚未说完的故事。"),`<button class="button secondary" data-action="write-story">${icon('stories')}${e(t("写下一段故事"))}</button>`)+draftLinks()+peopleStrip+filterBar()+(grid||empty(t("每一段人生，都值得留下。"),t("连接照片目录，或换一个年份。没有日期的资料也会保留，不会替你猜测。"),`<button class="button primary" data-action="add-source">${e(t("连接资料文件夹"))}</button>`))+(state.timeline.items.length<state.timeline.total?`<button class="button secondary load-more" data-action="load-more">${e(t("继续沿时光往前"))}</button>`:'');
 }
 function peoplePage(){
@@ -81,7 +131,7 @@ function peoplePage(){
   const paths=(g?.edges||[]).filter(x=>position.has(x.a)&&position.has(x.b)).map(x=>{const a=position.get(x.a)!,b=position.get(x.b)!;return `<path d="M${a.x} ${a.y} Q480 290 ${b.x} ${b.y}" stroke-width="${Math.min(1+x.count*.3,3)}" class="evidence-edge"><title>${x.count} ${e(t("张同框影像 · 不是亲密程度"))}</title></path>`;}).join('');
   const relationPaths=(g?.relationships||[]).filter(x=>position.has(x.a)&&position.has(x.b)).map(x=>{const a=position.get(x.a)!,b=position.get(x.b)!;return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="relationship-edge"><title>${e(t("你确认的关系：{name}",{name:x.label}))}</title></line>`;}).join('');
   const nodeMarkup=nodes.map((p,i)=>{const pos=points[i]!;return `<g class="graph-node" data-person="${e(p.id)}" tabindex="0" role="button" aria-label="${e(t("查看{name}",{name:personName(p)}))}" transform="translate(${pos.x},${pos.y})"><circle r="39" class="node-ring"/><circle r="32" class="node-disc"/>${p.face_id?`<clipPath id="clip${i}"><circle r="31"/></clipPath><image data-face="${e(p.face_id)}" x="-31" y="-31" width="62" height="62" clip-path="url(#clip${i})"/>`:`<text text-anchor="middle" y="8" class="node-initial">${e(p.name.slice(0,1)||'·')}</text>`}<text text-anchor="middle" y="61" class="node-label">${e(personName(p))}</text><text text-anchor="middle" y="80" class="node-count">${p.count} ${e(t("份影像"))}</text></g>`;}).join('');
-  return pageHeader(t("一路同行的人"),`${e(t("有些人，"))}${locale()==='en'?' ':''}<span>${e(t("走过一段时光。"))}</span>`,`${e(yearLabel())} ${e(t("· 切换左侧年份，看看不同时期出现在照片中的人。"))}`,`<button class="button primary" data-action="analyze-faces">${icon('people')}${e(t("归类本地人像"))}</button>`)+
+  return pageHeader(t("一路同行的人"),`${e(t("有些人，"))}${locale()==='en'?' ':''}<span>${e(t("走过一段时光。"))}</span>`,`${e(yearLabel())} ${e(t("· 切换左侧年份，看看不同时期出现在照片中的人。"))}`,state.summary?.has_local_photos?`<button class="button primary" data-action="analyze-faces">${icon('people')}${e(t("归类本地人像"))}</button>`:'')+
     (nodes.length?`<section class="graph-panel"><div class="graph-top"><span>${state.year==='all'?t("有人同行的人生"):e(t("{year} · 有人同行",{year:state.year}))}</span><span>${g!.nodes.length} ${e(t("位人物"))}</span></div><svg class="people-graph" viewBox="0 0 960 580" aria-label="${e(t("人物同框证据图"))}"><ellipse cx="480" cy="290" rx="370" ry="190" class="orbit"/><ellipse cx="480" cy="290" rx="230" ry="115" class="orbit"/>${paths}${relationPaths}<text x="480" y="280" text-anchor="middle" class="graph-center">${e(t("曾经同行"))}</text><text x="480" y="306" text-anchor="middle" class="graph-center-sub">${e(t("我们的共同记忆"))}</text>${nodeMarkup}</svg><div class="graph-legend"><span><i class="line-key"></i>${e(t("同框证据"))}</span><span><i class="line-key manual"></i>${e(t("你确认的关系"))}</span><small>${e(t("连线不代表关系亲疏 · 画面最多展示 24 位人物"))}</small></div></section><div class="people-cards">${(g?.nodes||[]).map(p=>`<button class="person-tile" data-person="${e(p.id)}">${avatar(p)}<div><strong>${e(personName(p))}</strong><small>${p.first_seen?e(p.first_seen.slice(0,4)):t("日期待确认")} — ${p.last_seen?e(p.last_seen.slice(0,4)):'…'} · ${p.count} ${e(t("份影像"))}</small></div>${icon('arrow')}</button>`).join('')}</div>`:empty(t("还没有归类的人像"),t("先连接照片目录，再同意本地人像分析。不会查询陌生人身份，也不会自动推断你们的真实关系。")));
 }
 function draftLinks(all=false) {
@@ -103,7 +153,7 @@ function storiesPage(){return pageHeader(t("留在岁月里的文字"),`${e(t("�
 function settingsPage(){const s=state.summary!;const model=state.status?.models;return pageHeader(t("以隐私为先"),`${e(t("一生的资料，"))}${locale()==='en'?' ':''}<span>${e(t("由你保管。"))}</span>`,t("Yorevia 不设账号、不托管私人资料。原始文件只读访问，所有分析在这台设备完成。"))+
  `<div class="settings-grid"><section class="settings-card">${languagePicker()}</section><section class="settings-card"><div class="section-title">${icon('folder')}${e(t("人生资料库"))}</div><p class="path">${e(s.path)}</p><p class="hint">${e(t("SQLite 保存记录；头像、预览和导出也保存在这个文件夹中。同步网盘前请关闭应用，不要在两台设备上同时打开同一个资料库。"))}</p><button class="button secondary" data-action="open-vault">${e(t("打开另一个资料库"))}</button></section>
  <section class="settings-card"><div class="section-title">${icon('download')}${e(t("带走你的故事"))}</div><p class="hint">${e(t("导出 ZIP 包含可阅读的 HTML 故事册、Markdown、JSON 索引及图片预览。不包含原始媒体、人脸特征向量或绝对来源路径。"))}</p><button class="button secondary" data-action="export">${e(t("导出我的档案"))}</button></section>
- <section class="settings-card wide"><div class="section-title">${icon('photo')}${e(t("已连接的资料"))}<button class="text-button" data-action="add-source">${e(t("本地文件夹 +"))}</button><button class="text-button" data-action="baidu-source">${e(t("百度网盘 +"))}</button></div>${s.sources.length?s.sources.map(src=>`<div class="source-row"><div><strong>${e(src.name)}</strong><p class="path">${e(src.root)}</p></div><button class="button secondary small" data-scan="${e(src.id)}">${e(t("增量扫描"))}</button><button class="text-button" data-verify="${e(src.id)}">${e(t("校验全部"))}</button></div>`).join(''):`<p class="hint">${e(t("尚未连接资料文件夹。支持本地目录，以及已完整下载到本机的网盘同步目录。"))}</p>`}</section>
+ <section class="settings-card wide"><div class="section-title">${icon('photo')}${e(t("已连接的资料"))}<button class="text-button" data-action="local-source">${e(t("本地文件夹 +"))}</button><button class="text-button" data-action="baidu-source">${e(t("百度网盘 +"))}</button></div>${s.sources.length?s.sources.map(src=>`<div class="source-row"><div><strong>${e(src.name)}</strong><p class="path">${e(src.root)}</p></div><button class="button secondary small" data-scan="${e(src.id)}">${e(t("增量扫描"))}</button><button class="text-button" data-verify="${e(src.id)}">${e(t("校验全部"))}</button></div>`).join(''):`<p class="hint">${e(t("尚未连接资料文件夹。支持本地目录，以及已完整下载到本机的网盘同步目录。"))}</p>`}</section>
  <section class="settings-card"><div class="section-title">${icon('people')}${e(t("本地人像模型"))}</div><span class="model-status ${model?.installed?'ready':''}">${model?.installed?t("模型已安装"):t("模型未安装")}</span><p class="hint">${e(t("YuNet + SFace · CPU 本地运行。自动归类只是建议，不保证跨年龄识别正确；你可以合并、拆分或命名。"))}</p>${!model?.installed?`<p class="hint">${e(t("源码开发版需显式运行："))}</p><code>python scripts/fetch_models.py</code><p class="hint">${e(t("此命令仅下载官方模型，不上传照片。桌面发布流水线会内置模型。"))}</p>`:''}<button class="button secondary" data-action="analyze-faces">${e(t("开始人像分析"))}</button></section>
  <section class="settings-card"><div class="section-title">${icon('lock')}${e(t("隐私边界"))}</div><p class="hint">${e(t("资料库尚未加密。能访问磁盘的人也可能看到故事与头像；建议启用系统磁盘加密。没有人脸或地点数据上传，也不加载远程字体与地图。"))}</p><button class="text-button danger" data-action="erase-biometrics">${e(t("删除本地人像特征与头像缓存"))}</button><p class="hint">${e(t("保留你写下的名字、关系和故事。不承诺物理擦除磁盘快照或历史备份。"))}</p></section>
  ${state.lastJob?`<section class="settings-card wide"><div class="section-title">${e(t("最近一次任务"))}</div><pre class="job-report">${e(JSON.stringify(state.lastJob.result||state.lastJob.error,null,2))}</pre></section>`:''}</div>`;}
@@ -161,13 +211,72 @@ function showModal(title:string,body:string,submit?: (data:FormData)=>Promise<vo
   if(form&&submit)form.onsubmit=async event=>{event.preventDefault();const button=form.querySelector<HTMLButtonElement>('[type=submit]');if(button)button.disabled=true;try{await submit(new FormData(form));modal.close();await refresh();}catch(err){error(err);}finally{if(button)button.disabled=false;}};
   void hydrateImages();
 }
-async function openVault(){const path=await chooseFolder(t("选择人生资料库的位置（新建时会使用其中的 YoreviaVault 子目录）"),"vault.open");if(!path)return;await rpc('vault.open',{path});state.year='all';state.person=null;state.query='';state.lastJob=null;imageCache.clear();await refresh();}
-async function addLocalSource(){if(!state.summary){await openVault();if(!state.summary)return;}const path=await chooseFolder(t("选择原始照片、视频或文字资料所在的文件夹"),"source.add");if(!path)return;const source=await rpc<{id:string}>('source.add',{path});await beginJob('scan.start',{source_id:source.id});}
+async function openVault(){const path=await chooseFolder(t("选择人生资料库的位置（新建时会使用其中的 YoreviaVault 子目录）"),"vault.open");if(!path)return;await rpc('vault.open',{path});state.view='timeline';state.year='all';state.person=null;state.query='';state.lastJob=null;imageCache.clear();await refresh();}
+async function addLocalSource(){if(!state.summary){await openVault();if(!state.summary)return;}const path=await chooseFolder(t("选择原始照片、视频或文字资料所在的文件夹"),"source.add");if(!path)return;const source=await rpc<{id:string}>('source.add',{path});state.view='timeline';state.year='all';state.query='';state.person=null;await beginJob('scan.start',{source_id:source.id});}
 async function addSource(){
   if(!state.summary){await openVault();if(!state.summary)return;}
-  showModal(t("连接你的记忆来源"), `<p>${e(t("本地资料只读索引；百度网盘会把勾选文件下载到你指定的本地目录。"))}</p><button class="button primary" data-action="local-source">${e(t("本地照片、视频或文字文件夹"))}</button><button class="button secondary" data-action="baidu-source">${e(t("百度网盘 · 开发者预览"))}</button><p class="hint">${e(t("百度网盘暂需开发者 Access Token，普通用户一键登录尚未上线。"))}</p>`);
+  if(isDemo) {toast(t('虚构示例 · 只读'));return;}
+  const cloud = isLocalWeb ? t('递归索引当前目录的照片；浏览时才加载预览，不下载原图。')
+    : t('只下载你勾选的文件，不递归导入文件夹，不修改网盘原件。每次最多 100 个文件、2 GiB，单文件最多 1 GiB。选择仅限当前页。');
+  showModal(t('连接你的记忆来源'), `<div class="source-choices">
+    <button class="source-choice" data-action="local-source">${icon('folder')}
+      <span><strong>${e(t('本地照片、视频或文字文件夹'))}</strong>
+      <small>${e(t('只读索引文件夹及其子目录，原件保留在原处。'))}</small></span>${icon('arrow')}
+    </button>
+    <button class="source-choice" data-action="baidu-source">${icon('photo')}
+      <span><strong>${e(t('百度网盘 · 开发者预览'))}</strong>
+      <small>${e(cloud)} ${e(t('登录仅在本次服务运行期间有效。'))}</small></span>${icon('arrow')}
+    </button>
+    <p class="hint">${e(t('百度网盘暂需开发者 Access Token，普通用户一键登录尚未上线。'))}</p>
+  </div>`);
 }
-async function beginJob(method:string,params:Record<string,unknown>){const response=await rpc<{job_id:string}>(method,params);let active=true;while(active){const job=await rpc<Job>('job.status',{job_id:response.job_id});state.job=job;const jobEl=document.querySelector<HTMLElement>('.job');if(!jobEl)render();else {jobEl.querySelector('strong')!.textContent=job.label;jobEl.querySelector('small')!.textContent=`${job.done} / ${job.total||'…'} ${t("· 本地整理 / 已选网盘文件下载")}`;const progress=jobEl.querySelector('progress')!;progress.max=job.total||1;progress.value=job.done;}if(job.status!=='running'){active=false;state.lastJob=job;state.job=null;if(job.status==='error')toast(job.error?translateError(job.error):t("任务失败"));else if(job.status==='cancelled')toast(t("已取消，已完成的索引保留。"));else{const errors=job.result?.errors as unknown[]|undefined;toast(errors?.length?t("处理完成，有 {count} 项需检查。请看「资料与隐私」中的任务报告。",{count:errors.length}):t("本地整理完成。你的记忆已留在资料库。"));}await refresh();}else await new Promise(r=>setTimeout(r,550));}}
+function jobActivity(job:Job){
+  if(job.method==='baidu.scan_photos')return t('· 网盘照片索引');
+  if(job.method==='baidu.import')return t('· 所选文件下载与索引');
+  if(job.method==='faces.start')return t('· 人像分析');
+  return t('· 本地资料索引');
+}
+function jobLabel(job:Job) {
+  // A local filename is user content, even if it looks like an interface string.
+  if(job.method==='scan.start' && job.done>0)return job.label;
+  if(job.method==='baidu.import' && job.label.startsWith('从百度网盘下载：')){
+    return t('从百度网盘下载：{name}',{name:job.label.slice('从百度网盘下载：'.length)});
+  }
+  return t(job.label);
+}
+async function beginJob(method:string,params:Record<string,unknown>){
+  const response=await rpc<{job_id:string}>(method,params);
+  while(true){
+    const job=await rpc<Job>('job.status',{job_id:response.job_id});
+    job.method=method;
+    if(job.status!=='running'){
+      state.lastJob=job;
+      state.job=null;
+      if(job.status==='error') toast(job.error?translateError(job.error):t('任务失败'));
+      else if(job.status==='cancelled') toast(t('已取消，已完成的索引保留。'));
+      else {
+        const errors=Number((job.result?.errors as unknown[])?.length||0)+Number((job.result?.walk_errors as unknown[])?.length||0);
+        if(errors) toast(t('处理完成，有 {count} 项需检查。请看「资料与隐私」中的任务报告。',{count:errors}));
+        else if(method==='baidu.scan_photos') toast(t('网盘照片索引完成。浏览时按需加载预览。'));
+        else if(method==='scan.start') toast(t('本地索引完成。新增 {added} 份，已收录 {reused} 份。',{added:Number(job.result?.added||0),reused:Number(job.result?.reused||0)}));
+        else toast(t('本地整理完成。你的记忆已留在资料库。'));
+      }
+      await refresh();
+      return;
+    }
+    state.job=job;
+    const jobEl=document.querySelector<HTMLElement>('.job');
+    if(!jobEl) render();
+    else {
+      jobEl.querySelector('strong')!.textContent=jobLabel(job);
+      jobEl.querySelector('small')!.textContent=`${job.done} / ${job.total||'…'} ${jobActivity(job)}`;
+      const progress=jobEl.querySelector('progress')!;
+      progress.max=job.total||1;
+      progress.value=job.done;
+    }
+    await new Promise(r=>setTimeout(r,550));
+  }
+}
 function faceConsent(){showModal(t("让那些面孔，重新相连。"),`<p>${e(t("将分析已连接照片中的人像，生成本地头像和特征向量，并尝试将同一个人归类。"))}</p><div class="consent-note">${icon('lock')}${e(t("原始照片、人脸特征和人物名字都不上传。不会推断年龄、性别、民族或关系亲疏。自动归类可能出错，请按需要修正。"))}</div>${!state.status?.models.installed?`<p class="warning">${e(t("当前构建未安装模型。请到「资料与隐私」查看离线模型的准备方式。确认后仍会提示缺少模型，不会自动下载。"))}</p>`:''}<form><label class="check-field"><input name="consent" type="checkbox" required>${e(t("我同意在这台设备上分析这些照片中的人像。"))}</label><button class="button primary" type="submit">${e(t("开始本地分析"))}</button></form>`,async()=>{void beginJob('faces.start',{consent:true}).catch(error);});}
 function editorSession(status:Status|null) {
   return isDesktop || isDemo ? undefined : status?.vault_session ?? undefined;
@@ -200,7 +309,15 @@ async function relate(id:string){const people=await rpc<Person[]>('people');show
 
 async function handleClick(target:HTMLElement){
   const d=target.dataset;
-  if(d.view){state.view=d.view as View;state.query='';await refresh();return;}
+  if(d.view){
+    const keyboard = target.matches(':focus-visible');
+    state.view=d.view as View;state.query='';
+    await refresh();
+    const main = root.querySelector('main');
+    if (main) main.scrollTop=0;
+    if (keyboard) root.querySelector<HTMLButtonElement>('.sidebar [aria-current="page"]')?.focus({preventScroll:true});
+    return;
+  }
   if(d.year){state.year=d.year;state.person=null;await refresh();return;}
   if(d.asset){await showAsset(d.asset);return;}
   if(d.person){await showPerson(d.person);return;}

@@ -91,6 +91,9 @@ class Vault:
             years = [r[0] for r in db.execute("SELECT DISTINCT substr(captured_at,1,4) AS year FROM assets WHERE captured_at IS NOT NULL ORDER BY year DESC")]
             return {'path': str(self.root), 'assets': count('assets'), 'people': count('people'),
                     'stories': count('stories'), 'years': years,
+                    'has_local_photos': bool(db.execute('''SELECT 1 FROM assets a WHERE a.kind='photo'
+                        AND EXISTS(SELECT 1 FROM locations l WHERE l.asset_id=a.id AND l.available=1)
+                        LIMIT 1''').fetchone()),
                     'unknown_dates': db.execute('SELECT count(*) FROM assets WHERE captured_at IS NULL').fetchone()[0],
                     'sources': [dict(r) for r in db.execute('SELECT * FROM sources ORDER BY created_at')]}
 

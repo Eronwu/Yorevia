@@ -17,7 +17,7 @@ from playwright.sync_api import sync_playwright
 
 
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument('--chromium',default='/usr/bin/chromium');args=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument('--chromium',default='/usr/bin/chromium');parser.add_argument('--screenshot');args=parser.parse_args()
     errors=[];requests=[]
     with tempfile.TemporaryDirectory(prefix='yorevia-browser-') as folder:
         base=Path(folder);source=base/'测试照片';source.mkdir();home=base/'资料库';home.mkdir()
@@ -33,18 +33,19 @@ def main():
         try:
             with sync_playwright() as p:
                 browser=p.chromium.launch(executable_path=args.chromium,headless=True,args=['--no-sandbox'])
-                page=browser.new_page(viewport={'width':1440,'height':1024})
+                page=browser.new_page(locale='zh-CN',viewport={'width':1440,'height':1024})
                 page.on('pageerror',lambda err:errors.append(str(err)))
                 page.on('request',lambda request:requests.append(request.url))
                 page.expose_function('testInvoke',invoke)
                 shim='<script>window.__TAURI__={core:{invoke:(cmd,args)=>window.testInvoke(cmd,args)}};</script>'
                 page.set_content(html_document(False).replace('</head>',shim+'</head>'))
                 page.locator('[data-action="open-vault"]').wait_for()
-                page.screenshot(path=str(ROOT/'docs/screenshots/welcome.png'),full_page=True)
+                if args.screenshot:
+                    page.screenshot(path=args.screenshot, full_page=True)
                 page.locator('[data-action="open-vault"]').click()
-                page.locator('.people-invitation').wait_for()
+                page.locator('.first-import').wait_for()
                 page.locator('[data-action="add-source"]').first.click()
-                page.locator('[data-action="local-source"]').click()
+                page.locator('#modal [data-action="local-source"]').click()
                 page.wait_for_function("document.querySelectorAll('.memory-card').length === 3")
                 page.locator('[data-year="2014"]').click()
                 page.wait_for_function("document.querySelectorAll('.memory-card').length === 1")

@@ -134,7 +134,9 @@ def main():
             # Linked assets survive draft recovery.
             page.locator('.nav-main [data-view=timeline]').click()
             page.locator('[data-action=add-source]').first.click()
-            page.locator('[data-action=local-source]').click()
+            page.locator('#modal [data-action=local-source]').click()
+            page.locator('.memory-card').wait_for()
+            expect(page.locator('.people-invitation')).to_have_count(0)
             page.locator('.memory-card').click()
             page.locator('[data-write-for]').click()
             title.fill('一封旧信')
