@@ -62,3 +62,35 @@ test('Baidu OAuth closing during start cancels the late attempt without displayi
   assert.ok(calls.some(c=>c.method==='baidu.auth.cancel'));
   assert.ok(!calls.some(c=>c.method==='baidu.auth.poll'));
 });
+
+import {demoCall} from '../dist/demo.js';
+import {freshFilters,timelineParams,timelineGrid} from '../dist/timeline.js';
+test('pagination keeps the exact same filters and asks for facets only once',()=>{
+  const filters={...freshFilters(),year:'2023',month:'2023-10',person:'A',companion:'B',query:' abc ',kind:'photo',linked:'linked',order:'oldest'};
+  const first=timelineParams(filters),second=timelineParams(filters,60);
+  assert.equal(first.query,'abc');
+  assert.equal(first.person_id,'A');
+  assert.equal(first.with_person_id,'B');
+  assert.deepEqual(second,{...first,include_months:false,offset:60});
+});
+test('demo uses actual co-occurrences and story links for drill-down and search',async()=>{
+  const graph=await demoCall('graph',{focus_id:'person0',year:'2023'});
+  for(const edge of graph.edges){
+    const page=await demoCall('timeline',{person_id:edge.a,with_person_id:edge.b,year:'2023'});
+    assert.equal(page.total,edge.count);
+  }
+  const story=await demoCall('timeline',{query:'返程票',stories:'linked',limit:1});
+  assert.equal(story.total,2);
+  assert.deepEqual(story.months,[{month:'2023-10',count:2}]);
+  const notes=await demoCall('timeline',{kind:'note',query:'桂花'});
+  assert.equal(notes.total,1);
+  assert.match(timelineGrid(notes),/桂花/);
+  const oldest=await demoCall('timeline',{order:'oldest'});
+  assert.equal(oldest.items[0].captured_at,'2008-04-05');
+  assert.equal(oldest.items.at(-1).captured_at,null);
+});
+test('note cards escape imported text, titles and IDs',()=>{
+  const html=timelineGrid({items:[{kind:'note',excerpt:'<img onerror=alert(1)>',title:'<script>',id:'" onclick="test'}]});
+  assert.doesNotMatch(html,/<script>|<img |onclick="test"/);
+  assert.match(html,/&lt;img/);
+});

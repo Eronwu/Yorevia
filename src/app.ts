@@ -1,42 +1,28 @@
+import {freshFilters,timelineParams,timelineControls,timelineGrid,type TimelineFilters} from './timeline.js';
+import {icon} from './icons.js';
 import {t,locale,preference,setPreference,subscribe,translateError} from './i18n.js';
 import {openStoryEditor} from './storyEditor.js';
 import {showBaidu} from './baidu.js';
 import type { AssetDetail, DraftSummary, StoryDraft, Graph, Job, Person, Status, Story, Summary, Timeline } from './types.js';
 import {chooseFolder,isDemo,isDesktop,isLocalWeb,revealAsset,rpc} from './bridge.js';
-import {dateEvidence,dateLabel,escapeHTML as e,graphPositions,groupAssets,personName} from './domain.js';
+import {dateEvidence,dateLabel,escapeHTML as e,graphPositions,personName} from './domain.js';
 
 type View='timeline'|'people'|'stories'|'settings';
 const root=document.querySelector<HTMLDivElement>('#app')!;
 const modal=document.querySelector<HTMLDialogElement>('#modal')!;
-const state:{view:View;summary:Summary|null;status:Status|null;year:string;query:string;person:string|null;
+const state:TimelineFilters & {view:View;summary:Summary|null;status:Status|null;
   people:Person[];timeline:Timeline;graph:Graph|null;stories:Story[];drafts:DraftSummary[];job:Job|null;lastJob:Job|null;loading:boolean}={
-  view:'timeline',summary:null,status:null,year:'all',query:'',person:null,people:[],
+  view:'timeline',summary:null,status:null,...freshFilters(),people:[],
   timeline:{items:[],total:0,offset:0,limit:60},graph:null,stories:[],drafts:[],job:null,lastJob:null,loading:false};
+let filtersOpen=false;
 let closeEditor:(()=>void)|undefined;
 let revision=0,searchTimer:ReturnType<typeof setTimeout>,toastTimer:ReturnType<typeof setTimeout>;
 const imageCache=new Map<string,string>();
 let observer:IntersectionObserver|null=null;
-const icon=(name:string)=>`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${({
-  timeline:'<path d="M6 3v18M10 6h10M10 12h6M10 18h8"/><circle cx="6" cy="6" r="2" fill="currentColor"/><circle cx="6" cy="12" r="2" fill="currentColor"/><circle cx="6" cy="18" r="2" fill="currentColor"/>',
-  people:'<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M17 5a3 3 0 0 1 0 6M17 14a5 5 0 0 1 4 5"/>',
-  stories:'<path d="M4 4h6a3 3 0 0 1 3 3v14a4 4 0 0 0-4-2H4zM13 7a3 3 0 0 1 3-3h5v15h-4a4 4 0 0 0-4 2"/>',
-  settings:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 15h8"/><circle cx="10" cy="9" r="2" fill="var(--paper)"/><circle cx="14" cy="15" r="2" fill="var(--paper)"/>',
-  plus:'<path d="M12 5v14M5 12h14"/>',search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>',
-  lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',
-  folder:'<path d="M3 7V5h6l2 2h10v13H3z"/>',arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',
-  close:'<path d="m6 6 12 12M6 18 18 6"/>',download:'<path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5"/>',
-  leaf:'<path d="M20 3C8 2 2 8 5 15s15 4 15-12ZM5 21 15 9"/>',photo:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m3 17 5-4 4 3 5-6 4 5"/>',
-  play:'<path d="m9 5 10 7-10 7z"/>',check:'<path d="m5 12 4 4L19 6"/>'
-} as Record<string,string>)[name]||''}</svg>`;
 const brand=`<svg class="brand-mark" viewBox="0 0 40 48" fill="none" aria-hidden="true"><path d="M5 8c0 15 15 14 15 32M35 8c0 15-15 14-15 32M20 4v19" stroke="currentColor" stroke-width="1.4"/><circle cx="5" cy="7" r="3" fill="currentColor"/><circle cx="35" cy="7" r="3" fill="currentColor"/><circle cx="20" cy="3" r="2" fill="currentColor"/></svg>`;
 function toast(message:string){const el=document.querySelector<HTMLDivElement>('#toast')!;el.textContent=message;el.classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('visible'),6000);}
 function error(err:unknown){toast(translateError(err));}
 function avatar(p:Person,size=''):string{return `<span class="avatar ${size}" aria-hidden="true">${p.face_id?`<img data-face="${e(p.face_id)}" alt="">`:`<span>${e(p.name?.slice(0,1)||'·')}</span>`}</span>`;}
-function labelMonth(key:string){
-  if(key==='unknown')return e(t("留待想起的时刻"));
-  const date=new Date(key+'-01T00:00:00Z');
-  return Number.isNaN(date.getTime())?e(key):e(new Intl.DateTimeFormat(locale(),{year:'numeric',month:'long',timeZone:'UTC'}).format(date));
-}
 function yearLabel(){
   if(state.year==='all')return t("全部时光");
   if(state.year==='unknown')return t("时间待确认");
@@ -45,6 +31,20 @@ function yearLabel(){
 function languagePicker(){
   const labels={system:t("跟随系统"),'zh-CN':'简体中文',en:'English'} as const;
   return `<label class="language-picker">${e(t("界面语言"))} <select id="app-language">${Object.entries(labels).map(([value,label])=>`<option value="${value}"${preference()===value?' selected':''}>${e(label)}</option>`).join('')}</select></label>`;
+}
+function mobileYear(summary:Summary){
+  const options=['all',...summary.years,...(summary.unknown_dates?['unknown']:[])];
+  return `<div class="mobile-brand">${brand}${summary.assets&&(state.view==='timeline'||state.view==='people')?
+    `<select id="mobile-year" aria-label="${e(t('按年份筛选'))}">${options.map(value=>
+      `<option value="${e(value)}" ${value===state.year?'selected':''}>${e(value==='all'?t('全部时光'):value==='unknown'?t('时间待确认'):value)}</option>`
+    ).join('')}</select>`:'Yorevia'}</div>`;
+}
+async function selectYear(year:string) {
+  clearTimeout(searchTimer);
+  state.year=year;state.month='all';state.person=null;state.companion=null;
+  if(state.view!=='people')state.view='timeline';
+  await refresh();
+  root.querySelector('main')?.scrollTo(0,0);
 }
 function shell(){
   const s=state.summary;
@@ -56,18 +56,30 @@ function shell(){
       ${(s?.years||[]).map(y=>`<button class="year ${state.year===y?'selected':''}" data-year="${e(y)}" aria-pressed="${state.year===y}">${e(y)}<span>·</span></button>`).join('')}
       ${(s?.unknown_dates||0)>0?`<button class="year muted ${state.year==='unknown'?'selected':''}" data-year="unknown" aria-pressed="${state.year==='unknown'}">${e(t("时间待确认"))}<span>${s!.unknown_dates}</span></button>`:''}</div>
     <div class="sidebar-bottom"><button class="nav-item ${state.view==='settings'?'active':''}" data-view="settings" aria-label="${e(t('资料与隐私'))}" title="${e(t('资料与隐私'))}" ${state.view==='settings'?'aria-current="page"':''}>${icon('settings')}<span>${e(t("资料与隐私"))}</span></button><div class="local-note">${icon('lock')}<span>${e(t("记忆留在你的设备上"))}<br><small>${e(t("无账号 · 无上传 · 无遥测"))}</small></span></div></div></aside>
-    <main><header class="topbar"><span class="breadcrumb">${e(t("我的人生"))} <span>/</span> ${names.find(n=>n.id===state.view)?.name||t("资料与隐私")}</span><div class="top-actions">${isDemo?`<span class="demo-tag">${e(t("虚构示例 · 只读"))}</span><button class="text-button" data-action="exit-demo">${e(t("退出示例"))}</button>`:`<span class="privacy-dot">${isDesktop?t("本地模式"):isLocalWeb?t("本地网页版"):t("本地开发预览")}</span>`}<button class="button primary small" data-action="add-source">${icon('plus')}${e(t("连接资料"))}</button></div></header>
+    <main><header class="topbar">${mobileYear(s)}<span class="breadcrumb">${e(t("我的人生"))} <span>/</span> ${names.find(n=>n.id===state.view)?.name||t("资料与隐私")}</span><div class="top-actions">${isDemo?`<span class="demo-tag">${e(t("虚构示例 · 只读"))}</span><button class="text-button" data-action="exit-demo">${e(t("退出示例"))}</button>`:`<span class="privacy-dot">${isDesktop?t("本地模式"):isLocalWeb?t("本地网页版"):t("本地开发预览")}</span>`}<button class="button primary small" data-action="add-source">${icon('plus')}${e(t("连接资料"))}</button></div></header>
       <section id="content">${renderPage()}</section><footer class="footer">${e(t("你的人生，你的记忆，你的文件。"))}<span>Yorevia · ${e(state.status?.version || '0.1.1-alpha.1')}</span></footer></main>
       ${state.job?`<aside class="job" aria-live="polite"><span class="spinner"></span><div><strong>${e(jobLabel(state.job))}</strong><small>${state.job.done} / ${state.job.total||'…'} ${e(jobActivity(state.job))}</small><progress max="${state.job.total||1}" value="${state.job.done}"></progress></div><button class="text-button" data-action="cancel-job">${e(t("取消"))}</button></aside>`:''}`;
 }
 function render() {
   const scroll = root.querySelector('main')?.scrollTop ?? 0;
+  const years = root.querySelector('.year-nav')?.scrollTop ?? 0;
+  const active = root.querySelector<HTMLElement>(':focus');
   const focus = root.querySelector<HTMLElement>('.sidebar button:focus');
   const view = focus?.dataset.view;
   const year = focus?.dataset.year;
   root.innerHTML = shell();
   const main = root.querySelector('main');
   if (main) main.scrollTop = scroll;
+  const yearsNav = root.querySelector('.year-nav');
+  if(yearsNav)yearsNav.scrollTop=years;
+  if(active?.id) {
+    const replacement=root.querySelector<HTMLElement>('#'+CSS.escape(active.id));
+    replacement?.focus({preventScroll:true});
+    if(active instanceof HTMLInputElement && replacement instanceof HTMLInputElement && active.type==='search') {
+      replacement.value=active.value;
+      replacement.setSelectionRange(active.selectionStart,active.selectionEnd);
+    }
+  }
   // An async refresh (for example after closing a draft) must not take focus
   // from a keyboard user midway through selecting another view.
   const selector = view ? `[data-view="${CSS.escape(view)}"]` :
@@ -113,7 +125,6 @@ function firstImport(s:Summary) {
 }
 function pageHeader(eyebrow:string,title:string,description:string,extra=''){return `<div class="page-heading"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p>${description}</p></div>${extra}</div>`;}
 function empty(title:string,body:string,button=''){return `<div class="empty"><span class="empty-mark">${brand}</span><h3>${title}</h3><p>${body}</p>${button}</div>`;}
-function filterBar(){const person=state.people.find(p=>p.id===state.person);return `<div class="filterbar"><div class="filter-caption">${e(yearLabel())}<span> / ${state.timeline.total} ${e(locale()==='en'&&state.timeline.total===1?'item':t("份资料"))}</span>${person?`<button class="chip" data-action="clear-person">${e(personName(person))} ×</button>`:''}</div><label class="search">${icon('search')}<input id="search" placeholder="${e(t("寻找一段记忆…"))}" value="${e(state.query)}" aria-label="${e(t("搜索标题、日记和故事"))}"></label></div>`;}
 function renderPage():string{
   if(!state.summary)return '';
   if(state.view==='settings')return settingsPage();
@@ -122,9 +133,11 @@ function renderPage():string{
   if(state.summary.assets===0)return firstImport(state.summary);
   const selected=state.year!=='all'&&state.year!=='unknown';
   const heading=selected?`${e(state.year)}<span class="title-divider"> / </span>${e(t("沿途，有你们。"))}`:`${e(t("把时光，"))}${locale()==='en'?' ':''}<span>${e(t("重新连起来。"))}</span>`;
-  const peopleStrip=!state.people.length && !state.summary.has_local_photos ? '' : state.people.length?`<section class="people-strip"><div class="strip-heading"><span>${e(t("这一段时光的同行者"))}</span><button class="text-button" data-view="people">${e(t("展开人物图谱"))} ${icon('arrow')}</button></div><div class="avatar-row">${state.people.slice(0,8).map(p=>`<button class="person-mini" data-person="${e(p.id)}">${avatar(p)}<span>${e(personName(p))}</span><small>${p.count} ${e(t("份影像"))}</small></button>`).join('')}<button class="person-mini add-person" data-action="analyze-faces"><span class="avatar">${icon('plus')}</span><span>${e(t("归类更多人像"))}</span><small>${e(t("仅本地分析"))}</small></button></div></section>`:`<section class="people-invitation">${icon('people')}<div><strong>${e(t("找回那些曾经同行的人"))}</strong><p>${e(t("你同意后，照片中的人像将在本地归类。名字与真实关系，由你来确认。"))}</p></div><button class="button secondary" data-action="analyze-faces">${e(t("开始本地人像分析"))}</button></section>`;
-  const grid=groupAssets(state.timeline.items).map(([key,items])=>`<section class="timeline-group"><div class="month-label"><span class="time-dot"></span><h2>${labelMonth(key)}</h2><small>${items.length} ${e(locale()==='en'&&items.length===1?'memory':t("份记忆"))}</small></div><div class="memory-grid">${items.map(a=>`<button class="memory-card ${a.kind==='note'?'note-card':''}" data-asset="${e(a.id)}"><div class="memory-image">${(a.thumb||a.remote_photo)?`<img ${a.remote_photo?'data-remote-photo="1"':''} data-media="${e(a.id)}" alt="${e(a.title)}">`:`<div class="media-placeholder">${icon(a.kind==='note'?'stories':a.kind==='video'?'play':'photo')}<span>${a.kind==='note'?t("那时写下的话"):t("暂时没有预览")}</span></div>`}${a.kind==='video'?`<span class="video-mark">${icon('play')}</span>`:''}${!a.available?`<span class="offline-tag">${e(t("原文件离线"))}</span>`:''}</div><div class="memory-caption"><span>${e(a.title)}</span><small>${a.captured_at?e(a.captured_at.slice(0,10)):t("日期待确认")}<i> ${a.story_count?t("· 已有故事"):a.people_count?`· ${a.people_count} ${e(t("位人物"))}`:''}</i></small></div></button>`).join('')}</div></section>`).join('');
-  return pageHeader(t("慢慢拾起人生片段"),heading,t("照片不只是过去的画面，也是人与人之间，尚未说完的故事。"),`<button class="button secondary" data-action="write-story">${icon('stories')}${e(t("写下一段故事"))}</button>`)+draftLinks()+peopleStrip+filterBar()+(grid||empty(t("每一段人生，都值得留下。"),t("连接照片目录，或换一个年份。没有日期的资料也会保留，不会替你猜测。"),`<button class="button primary" data-action="add-source">${e(t("连接资料文件夹"))}</button>`))+(state.timeline.items.length<state.timeline.total?`<button class="button secondary load-more" data-action="load-more">${e(t("继续沿时光往前"))}</button>`:'');
+  const peopleStrip=!state.people.length && !state.summary.has_local_photos ? '' : state.people.length?`<section class="people-strip"><div class="strip-heading"><span>${e(t("这一段时光的同行者"))}</span><button class="text-button" data-view="people">${e(t("展开人物图谱"))} ${icon('arrow')}</button></div><div class="avatar-row">${state.people.slice(0,8).map(p=>`<button class="person-mini" data-person="${e(p.id)}">${avatar(p)}<span>${e(personName(p))}</span></button>`).join('')}<button class="person-mini add-person" data-action="analyze-faces"><span class="avatar">${icon('plus')}</span><span>${e(t("归类更多人像"))}</span><small>${e(t("仅本地分析"))}</small></button></div></section>`:`<section class="people-invitation">${icon('people')}<div><strong>${e(t("找回那些曾经同行的人"))}</strong><p>${e(t("你同意后，照片中的人像将在本地归类。名字与真实关系，由你来确认。"))}</p></div><button class="button secondary" data-action="analyze-faces">${e(t("开始本地人像分析"))}</button></section>`;
+  const grid=timelineGrid(state.timeline);
+  return pageHeader(t("慢慢拾起人生片段"),heading,'',`<button class="button secondary" data-action="write-story">${icon('stories')}${e(t("写下一段故事"))}</button>`)
+    +draftLinks()+peopleStrip+timelineControls(state,yearLabel(),filtersOpen)
+    +(grid||empty(t('没有符合条件的资料'),t('换一个月份、人物或关键词，或清除筛选查看全部时光。')));
 }
 function peoplePage(){
   const g=state.graph;
@@ -187,20 +200,49 @@ async function hydrateImages(){
   observer=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){observer!.unobserve(entry.target);queue.push(entry.target);}pump();},{rootMargin:'0px'});
   document.querySelectorAll('[data-media],[data-face]').forEach(el=>{if(!el.classList.contains('loaded'))observer!.observe(el);});
 }
-async function refresh(reset=true){
+function resetFilters(){
+  clearTimeout(searchTimer);
+  filtersOpen=false;
+  Object.assign(state,freshFilters());
+}
+function vaultScope(session=editorSession(state.status)){return session?{vault_session:session}:{};}
+async function fetchTimeline(session:string|undefined,offset=0) {
+  return rpc<Timeline>('timeline',{...timelineParams(state,offset),...vaultScope(session)});
+}
+async function updateTimeline(append=false) {
+  const serial=++revision;
+  state.loading=true;
+  const previous=state.timeline;
+  try {
+    const result=await fetchTimeline(editorSession(state.status),append?previous.items.length:0);
+    if(serial!==revision)return;
+    if(append) {
+      const ids=new Set(previous.items.map(a=>a.id));
+      result.items=[...previous.items,...result.items.filter(a=>!ids.has(a.id))];
+      result.months=previous.months;
+    }
+    state.timeline=result;
+    render();
+  } finally {
+    if(serial===revision)state.loading=false;
+  }
+}
+async function refresh(){
   const serial=++revision;state.loading=true;
   try{const status=await rpc<Status>('status');if(serial!==revision)return;
     if(!status.vault){state.status=status;state.summary=null;state.drafts=[];render();return;}
     const session=editorSession(status);
-    const params={year:state.year,query:state.query,person_id:state.person};
+    if(state.status && editorSession(state.status)!==session){
+      resetFilters();imageCache.clear();state.lastJob=null;
+    }
     const [people,timeline,graph,stories,drafts]=await Promise.all([
       rpc<Person[]>('people',{year:state.year}),
-      state.view==='timeline'?rpc<Timeline>('timeline',{...params,limit:60,offset:reset?0:state.timeline.items.length}):Promise.resolve(state.timeline),
+      state.view==='timeline'?fetchTimeline(session):Promise.resolve(state.timeline),
       state.view==='people'?rpc<Graph>('graph',{year:state.year}):Promise.resolve(state.graph),
       rpc<Story[]>('stories'),
       session?rpc<DraftSummary[]>('draft.list',{vault_session:session}):Promise.resolve([])]);
     if(serial!==revision)return;
-    state.status=status;state.summary=status.vault;state.drafts=drafts;state.people=people;state.timeline=!reset&&state.view==='timeline'?{...timeline,items:[...state.timeline.items,...timeline.items]}:timeline;state.graph=graph;state.stories=stories;render();
+    state.status=status;state.summary=status.vault;state.drafts=drafts;state.people=people;state.timeline=timeline;state.graph=graph;state.stories=stories;render();
   }catch(err){error(err);if(!state.summary)render();}finally{if(serial===revision)state.loading=false;}
 }
 function showModal(title:string,body:string,submit?: (data:FormData)=>Promise<void>){
@@ -212,8 +254,8 @@ function showModal(title:string,body:string,submit?: (data:FormData)=>Promise<vo
   if(form&&submit)form.onsubmit=async event=>{event.preventDefault();const button=form.querySelector<HTMLButtonElement>('[type=submit]');if(button)button.disabled=true;try{await submit(new FormData(form));modal.close();await refresh();}catch(err){error(err);}finally{if(button)button.disabled=false;}};
   void hydrateImages();
 }
-async function openVault(){const path=await chooseFolder(t("选择人生资料库的位置（新建时会使用其中的 YoreviaVault 子目录）"),"vault.open");if(!path)return;await rpc('vault.open',{path});state.view='timeline';state.year='all';state.person=null;state.query='';state.lastJob=null;imageCache.clear();await refresh();}
-async function addLocalSource(){if(!state.summary){await openVault();if(!state.summary)return;}const path=await chooseFolder(t("选择原始照片、视频或文字资料所在的文件夹"),"source.add");if(!path)return;const source=await rpc<{id:string}>('source.add',{path});state.view='timeline';state.year='all';state.query='';state.person=null;await beginJob('scan.start',{source_id:source.id});}
+async function openVault(){const path=await chooseFolder(t("选择人生资料库的位置（新建时会使用其中的 YoreviaVault 子目录）"),"vault.open");if(!path)return;await rpc('vault.open',{path});state.view='timeline';resetFilters();state.lastJob=null;imageCache.clear();await refresh();}
+async function addLocalSource(){if(!state.summary){await openVault();if(!state.summary)return;}const path=await chooseFolder(t("选择原始照片、视频或文字资料所在的文件夹"),"source.add");if(!path)return;const source=await rpc<{id:string}>('source.add',{path});state.view='timeline';resetFilters();await beginJob('scan.start',{source_id:source.id});}
 async function addSource(){
   if(!state.summary){await openVault();if(!state.summary)return;}
   if(isDemo) {toast(t('虚构示例 · 只读'));return;}
@@ -312,14 +354,14 @@ async function handleClick(target:HTMLElement){
   const d=target.dataset;
   if(d.view){
     const keyboard = target.matches(':focus-visible');
-    state.view=d.view as View;state.query='';
+    clearTimeout(searchTimer);state.view=d.view as View;
     await refresh();
     const main = root.querySelector('main');
     if (main) main.scrollTop=0;
     if (keyboard) root.querySelector<HTMLButtonElement>('.sidebar [aria-current="page"]')?.focus({preventScroll:true});
     return;
   }
-  if(d.year){state.year=d.year;state.person=null;await refresh();return;}
+  if(d.year){await selectYear(d.year);return;}
   if(d.asset){await showAsset(d.asset);return;}
   if(d.person){await showPerson(d.person);return;}
   if(d.resumeDraft){await writeStory([],undefined,d.resumeDraft);return;}
@@ -328,12 +370,16 @@ async function handleClick(target:HTMLElement){
   if(d.reveal){await revealAsset(d.reveal);return;}
   if(d.date){const date=modal.querySelector<HTMLInputElement>('#corrected-date')?.value;await rpc('asset.date',{asset_id:d.date,date:date||null});await refresh();await showAsset(d.date);return;}
   if(d.writeFor){await writeStory([d.writeFor]);return;}
-  if(d.filterPerson){state.person=d.filterPerson;state.view='timeline';modal.close();await refresh();return;}
+  if(d.filterPerson){
+    const year=state.year;
+    resetFilters();state.year=year;state.person=d.filterPerson;state.companion=d.companion??null;
+    state.view='timeline';modal.close();await refresh();root.querySelector('main')?.scrollTo(0,0);return;
+  }
   if(d.relate){await relate(d.relate);return;}
   if(d.merge){const merge=modal.querySelector<HTMLSelectElement>('#merge-target')?.value;if(!merge){toast(t("请先选择要合并的分组。"));return;}if(!window.confirm(t("将两个分组合并到此人物，并保留关联故事。确认是同一个人吗？")))return;await rpc('person.merge',{keep:d.merge,merge});imageCache.clear();await refresh();await showPerson(d.merge);return;}
   if(d.split){const name=window.prompt(t("将这个人像拆分为新人物。可填写名字，也可留空。"));if(name===null)return;const result=await rpc<{person_id:string}>('face.split',{face_id:d.split,name});await refresh();await showPerson(result.person_id);return;}
   switch(d.action){
-    case 'home':state.view='timeline';await refresh();break;
+    case 'home':case 'reset-filters':resetFilters();state.view='timeline';await refresh();root.querySelector('main')?.scrollTo(0,0);break;
     case 'open-vault':await openVault();break;
     case 'retry-vault':{
       const button=target as HTMLButtonElement;
@@ -351,8 +397,18 @@ async function handleClick(target:HTMLElement){
     case 'baidu-source':await showBaidu(modal,beginJob,error);break;
     case 'analyze-faces':if(!state.summary){await openVault();if(!state.summary)return;}faceConsent();break;
     case 'write-story':await writeStory();break;
-    case 'clear-person':state.person=null;await refresh();break;
-    case 'load-more':await refresh(false);break;
+    case 'toggle-filters':
+      filtersOpen=!filtersOpen;
+      target.setAttribute('aria-expanded',String(filtersOpen));
+      break;
+    case 'clear-person':state.person=null;state.companion=null;await updateTimeline();break;
+    case 'load-more':{
+      const start=state.timeline.items.length;
+      (target as HTMLButtonElement).disabled=true;
+      try{await updateTimeline(true);}finally{(target as HTMLButtonElement).disabled=false;}
+      root.querySelectorAll<HTMLButtonElement>('.memory-card')[start]?.focus();
+      break;
+    }
     case 'close-modal':requestClose();break;
     case 'cancel-job':await rpc('job.cancel');break;
     case 'exit-demo':location.href=location.pathname;break;
@@ -361,8 +417,27 @@ async function handleClick(target:HTMLElement){
   }
 }
 document.addEventListener('click',event=>{const target=(event.target as Element).closest<HTMLElement>('[data-action],[data-view],[data-year],[data-asset],[data-person],[data-story],[data-resume-draft],[data-scan],[data-verify],[data-reveal],[data-date],[data-write-for],[data-filter-person],[data-relate],[data-merge],[data-split]');if(target)void handleClick(target).catch(error);});
-document.addEventListener('input',event=>{if((event.target as HTMLInputElement).id==='search'){const value=(event.target as HTMLInputElement).value;clearTimeout(searchTimer);searchTimer=setTimeout(()=>{state.query=value;void refresh().then(()=>{const input=document.querySelector<HTMLInputElement>('#search');input?.focus();input?.setSelectionRange(value.length,value.length);});},350);}});
-document.addEventListener('keydown',event=>{const t=event.target as HTMLElement;if((event.key==='Enter'||event.key===' ')&&t.matches('.graph-node')){event.preventDefault();void showPerson(t.dataset.person!).catch(error);}if(event.key==='/'&&!['INPUT','TEXTAREA'].includes(t.tagName)){event.preventDefault();document.querySelector<HTMLInputElement>('#search')?.focus();}});
+document.addEventListener('input',event=>{
+  const field=event.target;
+  if(!(field instanceof HTMLInputElement)||field.id!=='search')return;
+  clearTimeout(searchTimer);
+  if((event as InputEvent).isComposing)return;
+  state.query=field.value;
+  searchTimer=setTimeout(()=>void updateTimeline().catch(error),250);
+});
+document.addEventListener('change',event=>{
+  const field=event.target;
+  if(!(field instanceof HTMLSelectElement))return;
+  if(field.id==='mobile-year'){void selectYear(field.value).catch(error);return;}
+  if(!field.dataset.filter)return;
+  const key=field.dataset.filter;
+  if(key==='kind'||key==='month'||key==='linked'||key==='order'){
+    clearTimeout(searchTimer);
+    state[key]=field.value;
+    void updateTimeline().catch(error);
+  }
+});
+document.addEventListener('keydown',event=>{const t=event.target as HTMLElement;if((event.key==='Enter'||event.key===' ')&&t.matches('.graph-node')){event.preventDefault();void showPerson(t.dataset.person!).catch(error);}if(!modal.open&&event.key==='/'&&!['INPUT','TEXTAREA','SELECT'].includes(t.tagName)){event.preventDefault();document.querySelector<HTMLInputElement>('#search')?.focus();}});
 modal.addEventListener('cancel',event=>{
   if(event.target===modal && closeEditor){event.preventDefault();closeEditor();}
 });
