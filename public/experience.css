@@ -223,3 +223,91 @@
   .viewer-strip {display:none}
   .viewer-media {height:100%}
 }
+
+/* A focused graph keeps the evidence trail legible at small screen widths. */
+.graph-toolbar,.graph-toolbar label,.graph-switch,.directory-heading,.center-actions,.graph-key,.graph-key span {display:flex;align-items:center;gap:12px}
+.graph-toolbar,.directory-heading {justify-content:space-between;flex-wrap:wrap}
+.graph-toolbar {margin-bottom:16px}
+.graph-toolbar label {color:#53634b;font-size:14px;min-width:0}
+.graph-toolbar select {min-width:150px;max-width:min(45vw,320px);font-size:14px}
+.graph-switch {gap:2px;background:#e7e8dd;border-radius:7px;padding:3px}
+.graph-switch button {font:13px var(--sans);padding:9px 14px;border-radius:5px;color:#4b5e49}
+.graph-switch [aria-pressed=true] {background:var(--card);box-shadow:0 1px 4px #36432617;color:var(--ink)}
+.graph-layout {display:grid;grid-template-columns:minmax(0,1.8fr) minmax(304px,1fr);background:var(--card);border-radius:12px;border:1px solid #d8ddcf;overflow:hidden}
+.graph-canvas {background:radial-gradient(ellipse at 53% 42%,#f7f7ef,#e8ece0);display:flex;flex-direction:column;justify-content:space-between;min-width:0;padding:8px 12px}
+.orbit-map {height:clamp(380px,33vw,510px);position:relative;flex:1 0 auto}
+.orbit-map svg {position:absolute;width:100%;height:100%;inset:0;fill:none;overflow:visible}
+.orbit-map ellipse {stroke:#b6c2a570;stroke-width:.21;stroke-dasharray:.6 .9}
+.orbit-map .shared-line {stroke:#768775;stroke-width:1.8;stroke-dasharray:5 4}
+.orbit-map .manual-line {stroke:#af7150;stroke-width:2}
+.orbit-person {position:absolute;transform:translate(-50%,-50%);max-width:24%;display:flex;align-items:center;flex-direction:column;gap:7px;padding:2px 0;min-width:0;border-radius:8px}
+.orbit-person .avatar {width:clamp(44px,4.3vw,62px);height:clamp(44px,4.3vw,62px);background:#d7e0d1;border:3px solid var(--card);color:#364831;font-size:23px;box-shadow:0 0 0 1px #b6c2b1,0 5px 13px #53694d17}
+.orbit-person:nth-of-type(3n) .avatar,.person-directory button:nth-child(3n) .avatar {background:#e8d9bf;color:#7b6246}
+.orbit-person:nth-of-type(3n+2) .avatar,.person-directory button:nth-child(3n+2) .avatar {background:#d6e2e0;color:#416366}
+.orbit-person.central .avatar {width:clamp(60px,5.8vw,86px);height:clamp(60px,5.8vw,86px);background:var(--olive);color:white;font-size:30px;box-shadow:0 0 0 1px #90a086,0 0 0 8px #9caf9230,0 6px 18px #32492216}
+.orbit-person>span:last-child {max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#314734;font-size:14px;font-weight:500;background:#f8f9efef;padding:3px 8px;border-radius:4px}
+.orbit-person:hover .avatar {box-shadow:0 0 0 2px var(--olive)}
+.graph-key {justify-content:center;flex-wrap:wrap;row-gap:6px;font-size:12px;color:#4e6348;padding:8px;text-align:center}
+.graph-key span {gap:6px}
+.graph-key span::before {content:"";display:inline-block;width:28px;border-top:2px dashed #768775}
+.graph-key span+span::before {border-top:2px solid #af7150}
+.graph-key small {font-size:12px}
+.connection-list {display:flex;flex-direction:column;min-height:0;min-width:0;padding:20px 22px;border-left:1px solid #d8ddcf;overflow-wrap:anywhere}
+.center-profile {display:flex;gap:10px;align-items:center;text-align:left;max-width:100%;font:24px/1.4 var(--serif);padding:0;color:#42533f;overflow-wrap:anywhere}
+.center-profile svg,.shared-memories svg {flex-shrink:0}
+.center-actions {margin:5px 0 10px;flex-wrap:wrap;gap:12px}
+.connection-list .text-button,.directory-heading h2 small {font:13px var(--sans);color:#50684b}
+.connection-list .hint,.graph-explorer>.hint {font-size:13px}
+.connection-list ul {list-style:none;padding:0 5px 0 0;margin:0;max-height:clamp(302px,27vw,430px);overflow:auto;scrollbar-width:thin}
+.connection-list li {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:12px 0;gap:6px 8px}
+.peer-name,.shared-memories,.person-directory button:not([hidden]) {display:inline-flex;align-items:center;gap:8px;max-width:100%;overflow-wrap:anywhere;color:#3b5039;text-align:left;font-size:14px}
+.peer-name,.shared-memories {padding:3px 0}
+.peer-name .avatar {width:32px;height:32px;font-size:15px;border-width:1px}
+.connection-list li>small {font-size:12px;color:#636c60;flex-basis:100%;padding-left:40px}
+.shared-memories {font-size:13px;gap:4px;color:#435c43;min-height:34px}
+.shared-memories svg {width:16px}
+.peer-name:hover,.shared-memories:hover,.center-profile:hover {text-decoration:underline;text-underline-offset:3px}
+.manual-label {display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;flex-basis:100%;margin-left:40px;color:#815638}
+.manual-label small {font-size:12px}
+.manual-label strong {font-size:12px;font-weight:500;background:#f1e5d8;padding:4px 8px;border-radius:5px}
+.manual-label .text-button {margin-left:auto;font-size:12px}
+.directory-heading {margin:30px 0 15px}
+.directory-heading h2 {font:24px var(--serif);margin:0}
+.person-directory {display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.person-directory button {gap:12px;padding:12px;border:1px solid transparent;border-radius:7px;background:#f0f0e8}
+.person-directory button:hover,.person-directory button[aria-pressed=true] {border-color:#abb69d;background:#fcfcf7}
+.person-directory button strong {font-weight:500}
+.person-directory button small {display:block;color:#5f6f57;font-size:12px;margin-top:4px}
+.person-tools {flex-wrap:wrap}
+.person-form,.story-form,.person-tools,.merge-row,.two-col,.story-form label {min-width:0;overflow-wrap:anywhere}
+#modal:not(:has(.asset-detail)) h2 {overflow-wrap:anywhere}
+@media(max-width:1060px) {
+  .graph-layout {grid-template-columns:minmax(0,1fr) 288px}
+  .connection-list {padding:16px}
+  .orbit-person>span:last-child {font-size:13px}
+  .graph-switch button {padding-inline:10px}
+}
+@media(max-width:875px) {
+  .graph-layout {grid-template-columns:minmax(0,1fr)}
+  .connection-list {border-left:0;border-top:1px solid var(--line)}
+  .connection-list ul {max-height:none;overflow:visible;padding:0}
+  .orbit-map {height:370px}
+}
+@media(max-width:600px) {
+  .graph-canvas {padding:0 4px 6px}
+  .orbit-map {height:335px}
+  .orbit-person>span:last-child {font-size:12px;padding:2px 5px}
+  .orbit-person .avatar {width:40px;height:40px;font-size:18px}
+  .orbit-person.central .avatar {width:54px;height:54px;font-size:23px}
+  .graph-toolbar label,.graph-switch {width:100%}
+  .graph-switch button {padding:10px 4px;flex:1;min-height:40px;font-size:12px}
+  .graph-toolbar select {flex:1;max-width:none;min-width:0}
+  .graph-key small {flex-basis:100%}
+  .center-profile {font-size:21px}
+  .directory-heading {margin-top:22px}
+  .person-directory {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .person-directory button {padding:10px 7px}
+  .person-directory button .avatar {width:35px;height:35px;font-size:16px}
+  .two-col {grid-template-columns:minmax(0,1fr)}
+  .person-tools .button {flex:auto}
+}

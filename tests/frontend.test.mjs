@@ -94,3 +94,38 @@ test('note cards escape imported text, titles and IDs',()=>{
   assert.doesNotMatch(html,/<script>|<img |onclick="test"/);
   assert.match(html,/&lt;img/);
 });
+
+import {graphExplorer,graphNeighbors,orbitLayout} from '../dist/graph.js';
+test('relationship layers keep independent evidence, names and multiple user labels',()=>{
+  const nodes=['a','b','c','d'].map(id=>({id,name:id+'<script>',count:1}));
+  const edges=[{a:'a',b:'b',count:3},{a:'c',b:'a',count:4},{a:'c',b:'d',count:10}];
+  const relationships=[{a:'b',b:'a',label:'<em>old</em>'},{a:'a',b:'b',label:'new'},{a:'d',b:'a',label:'first'}];
+  const graph={nodes,edges,relationships};
+  const peers=graphNeighbors(graph,'a','all');
+  assert.equal(peers.length,3);
+  assert.equal(peers[0].labels.length,2);
+  assert.equal(peers[0].evidence.count,3);
+  assert.equal(graphNeighbors(graph,'a','manual').length,2);
+  assert.ok(graphNeighbors(graph,'a','manual').every(n=>!n.evidence));
+  assert.ok(graphNeighbors(graph,'a','shared').every(n=>!n.labels.length));
+  const html=graphExplorer(graph,nodes[0],'all',true);
+  assert.doesNotMatch(html,/<script>|<em>/);
+  assert.match(html,/&lt;em&gt;old/);
+  assert.equal((html.match(/data-companion=/g)??[]).length,2);
+});
+test('focus graph has room for eight neighbors without hiding the full list',()=>{
+  for(let i=0;i<=8;i++){
+    const {positions,center}=orbitLayout(i);
+    assert.equal(positions.length,i);
+    const points=[...positions,center];
+    for(const [j,p] of points.entries()){
+      assert.ok(p.x>=13&&p.x<=87&&p.y>=15&&p.y<=85);
+      for(const q of points.slice(j+1))assert.ok(Math.hypot(q.x-p.x,q.y-p.y)>25);
+    }
+  }
+  const nodes=Array.from({length:40},(_,i)=>({id:String(i),name:'n'+i,count:1}));
+  const edges=nodes.slice(1).map(p=>({a:'0',b:p.id,count:1}));
+  const html=graphExplorer({nodes,edges,relationships:[]},nodes[0],'all',true);
+  assert.equal((html.match(/class="orbit-person/g)??[]).length,9);
+  assert.equal((html.match(/data-companion=/g)??[]).length,39);
+});

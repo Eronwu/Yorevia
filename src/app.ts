@@ -1,3 +1,4 @@
+import {graphExplorer,type GraphLayer} from './graph.js';
 import {openViewer} from './viewer.js';
 import {freshFilters,timelineParams,timelineControls,timelineGrid,type TimelineFilters} from './timeline.js';
 import {icon} from './icons.js';
@@ -6,7 +7,7 @@ import {openStoryEditor} from './storyEditor.js';
 import {showBaidu} from './baidu.js';
 import type { DraftSummary, StoryDraft, Graph, Job, Person, Status, Story, Summary, Timeline } from './types.js';
 import {chooseFolder,isDemo,isDesktop,isLocalWeb,revealAsset,rpc} from './bridge.js';
-import {dateLabel,escapeHTML as e,graphPositions,personName} from './domain.js';
+import {dateLabel,escapeHTML as e,avatar,personName} from './domain.js';
 
 type View='timeline'|'people'|'stories'|'settings';
 const root=document.querySelector<HTMLDivElement>('#app')!;
@@ -16,6 +17,8 @@ const state:TimelineFilters & {view:View;summary:Summary|null;status:Status|null
   view:'timeline',summary:null,status:null,...freshFilters(),people:[],
   timeline:{items:[],total:0,offset:0,limit:60},graph:null,stories:[],drafts:[],job:null,lastJob:null,loading:false};
 let filtersOpen=false;
+let graphFocus:string|undefined;
+let graphLayer:GraphLayer='all';
 let closeEditor:(()=>void)|undefined;
 let revision=0,searchTimer:ReturnType<typeof setTimeout>,toastTimer:ReturnType<typeof setTimeout>;
 const imageCache=new Map<string,string>();
@@ -23,7 +26,6 @@ let observer:IntersectionObserver|null=null;
 const brand=`<svg class="brand-mark" viewBox="0 0 40 48" fill="none" aria-hidden="true"><path d="M5 8c0 15 15 14 15 32M35 8c0 15-15 14-15 32M20 4v19" stroke="currentColor" stroke-width="1.4"/><circle cx="5" cy="7" r="3" fill="currentColor"/><circle cx="35" cy="7" r="3" fill="currentColor"/><circle cx="20" cy="3" r="2" fill="currentColor"/></svg>`;
 function toast(message:string){const el=document.querySelector<HTMLDivElement>('#toast')!;el.textContent=message;el.classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('visible'),6000);}
 function error(err:unknown){toast(translateError(err));}
-function avatar(p:Person,size=''):string{return `<span class="avatar ${size}" aria-hidden="true">${p.face_id?`<img data-face="${e(p.face_id)}" alt="">`:`<span>${e(p.name?.slice(0,1)||'·')}</span>`}</span>`;}
 function yearLabel(){
   if(state.year==='all')return t("全部时光");
   if(state.year==='unknown')return t("时间待确认");
@@ -142,12 +144,24 @@ function renderPage():string{
 }
 function peoplePage(){
   const g=state.graph;
-  const nodes=(g?.nodes||[]).slice(0,24);const points=graphPositions(nodes.length);const position=new Map(nodes.map((n,i)=>[n.id,points[i]!]));
-  const paths=(g?.edges||[]).filter(x=>position.has(x.a)&&position.has(x.b)).map(x=>{const a=position.get(x.a)!,b=position.get(x.b)!;return `<path d="M${a.x} ${a.y} Q480 290 ${b.x} ${b.y}" stroke-width="${Math.min(1+x.count*.3,3)}" class="evidence-edge"><title>${x.count} ${e(t("张同框影像 · 不是亲密程度"))}</title></path>`;}).join('');
-  const relationPaths=(g?.relationships||[]).filter(x=>position.has(x.a)&&position.has(x.b)).map(x=>{const a=position.get(x.a)!,b=position.get(x.b)!;return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="relationship-edge"><title>${e(t("你确认的关系：{name}",{name:x.label}))}</title></line>`;}).join('');
-  const nodeMarkup=nodes.map((p,i)=>{const pos=points[i]!;return `<g class="graph-node" data-person="${e(p.id)}" tabindex="0" role="button" aria-label="${e(t("查看{name}",{name:personName(p)}))}" transform="translate(${pos.x},${pos.y})"><circle r="39" class="node-ring"/><circle r="32" class="node-disc"/>${p.face_id?`<clipPath id="clip${i}"><circle r="31"/></clipPath><image data-face="${e(p.face_id)}" x="-31" y="-31" width="62" height="62" clip-path="url(#clip${i})"/>`:`<text text-anchor="middle" y="8" class="node-initial">${e(p.name.slice(0,1)||'·')}</text>`}<text text-anchor="middle" y="61" class="node-label">${e(personName(p))}</text><text text-anchor="middle" y="80" class="node-count">${p.count} ${e(t("份影像"))}</text></g>`;}).join('');
-  return pageHeader(t("一路同行的人"),`${e(t("有些人，"))}${locale()==='en'?' ':''}<span>${e(t("走过一段时光。"))}</span>`,`${e(yearLabel())} ${e(t("· 切换左侧年份，看看不同时期出现在照片中的人。"))}`,state.summary?.has_local_photos?`<button class="button primary" data-action="analyze-faces">${icon('people')}${e(t("归类本地人像"))}</button>`:'')+
-    (nodes.length?`<section class="graph-panel"><div class="graph-top"><span>${state.year==='all'?t("有人同行的人生"):e(t("{year} · 有人同行",{year:state.year}))}</span><span>${g!.nodes.length} ${e(t("位人物"))}</span></div><svg class="people-graph" viewBox="0 0 960 580" aria-label="${e(t("人物同框证据图"))}"><ellipse cx="480" cy="290" rx="370" ry="190" class="orbit"/><ellipse cx="480" cy="290" rx="230" ry="115" class="orbit"/>${paths}${relationPaths}<text x="480" y="280" text-anchor="middle" class="graph-center">${e(t("曾经同行"))}</text><text x="480" y="306" text-anchor="middle" class="graph-center-sub">${e(t("我们的共同记忆"))}</text>${nodeMarkup}</svg><div class="graph-legend"><span><i class="line-key"></i>${e(t("同框证据"))}</span><span><i class="line-key manual"></i>${e(t("你确认的关系"))}</span><small>${e(t("连线不代表关系亲疏 · 画面最多展示 24 位人物"))}</small></div></section><div class="people-cards">${(g?.nodes||[]).map(p=>`<button class="person-tile" data-person="${e(p.id)}">${avatar(p)}<div><strong>${e(personName(p))}</strong><small>${p.first_seen?e(p.first_seen.slice(0,4)):t("日期待确认")} — ${p.last_seen?e(p.last_seen.slice(0,4)):'…'} · ${p.count} ${e(t("份影像"))}</small></div>${icon('arrow')}</button>`).join('')}</div>`:empty(t("还没有归类的人像"),t("先连接照片目录，再同意本地人像分析。不会查询陌生人身份，也不会自动推断你们的真实关系。")));
+  const center=g?.nodes.find(person=>person.id===graphFocus)??g?.nodes[0];
+  const title=pageHeader(t('一路同行的人'),t('人物关系图谱'),
+    e(t('{period} · 选择人物查看同框照片和手动记录的关系。',{period:yearLabel()})),
+    state.summary?.has_local_photos?`<button class="button primary" data-action="analyze-faces">${icon('people')}${e(t('归类本地人像'))}</button>`:'');
+  if(!g||!center)return title+(state.summary?.people?
+    empty(t('这一段时光没有人像记录'),t('请切换年份查看其他人物。')):
+    empty(t('还没有归类的人像'),t('先连接照片目录，再同意本地人像分析。不会查询陌生人身份，也不会自动推断你们的真实关系。')));
+  return title+graphExplorer(g,center,graphLayer,!isDemo&&!isDesktop);
+}
+async function focusPerson(id:string,fromSelect=false){
+  if(modal.open)modal.close();
+  graphFocus=id;state.view='people';
+  await refresh();
+  const center=root.querySelector<HTMLElement>('.orbit-person.central');
+  if(center&&!fromSelect){
+    center.focus({preventScroll:true});
+    root.querySelector('.graph-toolbar')?.scrollIntoView({block:'nearest'});
+  }
 }
 function draftLinks(all=false) {
   if (!state.drafts.length) return '';
@@ -235,16 +249,30 @@ async function refresh(){
     const session=editorSession(status);
     if(state.status && editorSession(state.status)!==session){
       resetFilters();imageCache.clear();state.lastJob=null;
+      graphFocus=undefined;graphLayer='all';state.graph=null;
     }
+    const peopleRequest=rpc<Person[]>('people',{year:state.year,...vaultScope(session)});
+    const graphRequest=state.view==='people'?peopleRequest.then(nodes=>{
+      const focus=nodes.find(p=>p.id===graphFocus)??nodes[0];
+      return rpc<Graph>('graph',{year:state.year,focus_id:focus?.id,...vaultScope(session)});
+    }):Promise.resolve(state.graph);
     const [people,timeline,graph,stories,drafts]=await Promise.all([
-      rpc<Person[]>('people',{year:state.year}),
+      peopleRequest,
       state.view==='timeline'?fetchTimeline(session):Promise.resolve(state.timeline),
-      state.view==='people'?rpc<Graph>('graph',{year:state.year}):Promise.resolve(state.graph),
-      rpc<Story[]>('stories'),
+      graphRequest,
+      rpc<Story[]>('stories',vaultScope(session)),
       session?rpc<DraftSummary[]>('draft.list',{vault_session:session}):Promise.resolve([])]);
     if(serial!==revision)return;
+    if(state.view==='people'&&!people.some(p=>p.id===graphFocus))graphFocus=people[0]?.id;
     state.status=status;state.summary=status.vault;state.drafts=drafts;state.people=people;state.timeline=timeline;state.graph=graph;state.stories=stories;render();
   }catch(err){error(err);if(!state.summary)render();}finally{if(serial===revision)state.loading=false;}
+}
+function formError(form:HTMLFormElement,err:unknown){
+  const message=form.querySelector('[role=alert]')??document.createElement('p');
+  message.setAttribute('role','alert');message.className='warning';
+  message.textContent=translateError(err);
+  form.append(message);
+  message.scrollIntoView({block:'nearest'});
 }
 function showModal(title:string,body:string,submit?: (data:FormData)=>Promise<void>){
   if(closeEditor)return;
@@ -252,7 +280,7 @@ function showModal(title:string,body:string,submit?: (data:FormData)=>Promise<vo
   modal.innerHTML=`<button class="modal-close" data-action="close-modal" aria-label="${e(t("关闭"))}">${icon('close')}</button><h2 id="modal-title">${title}</h2>${body}`;
   modal.showModal();
   const form=modal.querySelector('form');
-  if(form&&submit)form.onsubmit=async event=>{event.preventDefault();const button=form.querySelector<HTMLButtonElement>('[type=submit]');if(button)button.disabled=true;try{await submit(new FormData(form));modal.close();await refresh();}catch(err){error(err);}finally{if(button)button.disabled=false;}};
+  if(form&&submit)form.onsubmit=async event=>{event.preventDefault();const button=form.querySelector<HTMLButtonElement>('[type=submit]');if(button)button.disabled=true;try{await submit(new FormData(form));if(form.isConnected)modal.close();await refresh();}catch(err){formError(form,err);}finally{if(button)button.disabled=false;}};
   void hydrateImages();
 }
 async function openVault(){const path=await chooseFolder(t("选择人生资料库的位置（新建时会使用其中的 YoreviaVault 子目录）"),"vault.open");if(!path)return;await rpc('vault.open',{path});state.view='timeline';resetFilters();state.lastJob=null;imageCache.clear();await refresh();}
@@ -354,9 +382,51 @@ function showAsset(id:string){
   });
 }
 async function showPerson(id:string){const all=await rpc<Person[]>('people');const p=all.find(x=>x.id===id);if(!p)return;const faceList=await rpc<{items:{id:string;asset_id:string;captured_at:string|null;title:string}[];total:number}>('person.faces',{person_id:id});
-  showModal(e(personName(p)),`<div class="person-header">${avatar(p,'large-avatar')}<div><p>${e(t("最早影像：{date}",{date:dateLabel(p.first_seen)}))}</p><p>${e(t("最近影像：{date}",{date:dateLabel(p.last_seen)}))}</p><small>${e(t("仅表示资料中的时间，不代表相识或关系结束。"))}</small></div></div><form class="person-form"><label>${e(t("你如何称呼这个人"))}<input name="name" maxlength="100" value="${e(p.name)}" placeholder="${e(t("名字或只有你知道的称呼"))}"></label><label>${e(t("关于这个人"))}<textarea name="description" rows="3" maxlength="5000">${e(p.description)}</textarea></label><button type="submit" class="button primary small">${e(t("保存名字与说明"))}</button></form><div class="person-tools"><button class="button secondary" data-filter-person="${e(id)}">${e(t("查看相关时光"))}</button><button class="button secondary" data-relate="${e(id)}">${e(t("记录真实关系"))}</button></div>${all.length>1?`<div class="merge-row"><label>${e(t("其实是同一个人？"))}<select id="merge-target"><option value="">${e(t("选择另一个分组"))}</option>${all.filter(x=>x.id!==id).map(x=>`<option value="${e(x.id)}">${e(personName(x))} · ${x.count} ${e(t("张"))}</option>`).join('')}</select></label><button class="button secondary small" data-merge="${e(id)}">${e(t("合并到此人物"))}</button></div>`:''}<h3 class="face-heading">${e(t("归类到这里的人像"))} <small>${faceList.total} ${e(t("个 · 显示前 100 个"))}</small></h3><div class="face-review">${faceList.items.map(f=>`<div><button data-asset="${e(f.asset_id)}"><img data-face="${e(f.id)}" alt="${e(f.title)}"><small>${e(f.captured_at?.slice(0,4)||t("未知年份"))}</small></button><button class="text-button" data-split="${e(f.id)}">${e(t("不是此人 · 拆分"))}</button></div>`).join('')}</div>`,async data=>{await rpc('person.rename',{person_id:id,name:data.get('name'),description:data.get('description')});});
+  showModal(e(personName(p)),`<div class="person-header">${avatar(p,'large-avatar')}<div><p>${e(t("最早影像：{date}",{date:dateLabel(p.first_seen)}))}</p><p>${e(t("最近影像：{date}",{date:dateLabel(p.last_seen)}))}</p><small>${e(t("仅表示资料中的时间，不代表相识或关系结束。"))}</small></div></div><form class="person-form"><label>${e(t("你如何称呼这个人"))}<input name="name" maxlength="100" value="${e(p.name)}" placeholder="${e(t("名字或只有你知道的称呼"))}"></label><label>${e(t("关于这个人"))}<textarea name="description" rows="3" maxlength="5000">${e(p.description)}</textarea></label><button type="submit" class="button primary small">${e(t("保存名字与说明"))}</button></form><div class="person-tools"><button class="button secondary" data-graph-focus="${e(id)}">${e(t("人物关系图谱"))}</button><button class="button secondary" data-filter-person="${e(id)}">${e(t("查看相关时光"))}</button><button class="button secondary" data-relate="${e(id)}">${e(t("记录真实关系"))}</button></div>${all.length>1?`<div class="merge-row"><label>${e(t("其实是同一个人？"))}<select id="merge-target"><option value="">${e(t("选择另一个分组"))}</option>${all.filter(x=>x.id!==id).map(x=>`<option value="${e(x.id)}">${e(personName(x))} · ${x.count} ${e(t("张"))}</option>`).join('')}</select></label><button class="button secondary small" data-merge="${e(id)}">${e(t("合并到此人物"))}</button></div>`:''}<h3 class="face-heading">${e(t("归类到这里的人像"))} <small>${faceList.total} ${e(t("个 · 显示前 100 个"))}</small></h3><div class="face-review">${faceList.items.map(f=>`<div><button data-asset="${e(f.asset_id)}"><img data-face="${e(f.id)}" alt="${e(f.title)}"><small>${e(f.captured_at?.slice(0,4)||t("未知年份"))}</small></button><button class="text-button" data-split="${e(f.id)}">${e(t("不是此人 · 拆分"))}</button></div>`).join('')}</div>`,async data=>{await rpc('person.rename',{person_id:id,name:data.get('name'),description:data.get('description'),...vaultScope()});});
+  if(isDemo){
+    modal.querySelectorAll<HTMLInputElement>('.person-form input,.person-form textarea').forEach(el=>el.disabled=true);
+    modal.querySelectorAll('.person-form button,.person-tools [data-relate],.merge-row,.face-heading,.face-review').forEach(el=>el.remove());
+  }
 }
-async function relate(id:string){const people=await rpc<Person[]>('people');showModal(t("关系，由你来定义。"),`<form class="story-form"><p class="hint">${e(t("这是你手动记录的关系。系统不会把同框自动当成朋友、同事或家人。"))}</p><label>${e(t("另一个人"))}<select name="b" required><option value="">${e(t("选择人物"))}</option>${people.filter(p=>p.id!==id).map(p=>`<option value="${e(p.id)}">${e(personName(p))}</option>`).join('')}</select></label><label>${e(t("关系名称"))}<input name="label" required maxlength="100" placeholder="${e(t("例如：同学 / 同事 / 朋友"))}"></label><div class="two-col"><label>${e(t("开始日期（可空）"))}<input type="date" name="start"></label><label>${e(t("结束日期（可空）"))}<input type="date" name="end"></label></div><button type="submit" class="button primary">${e(t("保存关系"))}</button></form>`,async data=>{await rpc('relationship.add',{a:id,b:data.get('b'),label:data.get('label'),start_date:data.get('start')||null,end_date:data.get('end')||null});});}
+async function relate(id:string,link?:Graph['relationships'][number]){
+  if(isDemo){toast(t('虚构示例 · 只读'));return;}
+  const scope=vaultScope();
+  const all=await rpc<Person[]>('people',scope);
+  const partner=all.find(p=>p.id===link?.b);
+  const source=all.find(p=>p.id===id);
+  if(!source)return;
+  showModal(t('关系，由你来定义。'),`<form class="story-form">
+    <p class="hint">${e(t('这是你手动记录的关系。系统不会把同框自动当成朋友、同事或家人。'))}</p>
+    <strong>${e(personName(source))}${partner?' × '+e(personName(partner)):''}</strong>
+    ${link?'':`<label>${e(t('另一个人'))}<select name="b" required><option value="">${e(t('选择人物'))}</option>
+      ${all.filter(p=>p.id!==id).map(p=>`<option value="${e(p.id)}">${e(personName(p))}</option>`).join('')}</select></label>`}
+    <label>${e(t('关系名称'))}<input name="label" required maxlength="100" value="${e(link?.label)}" placeholder="${e(t('例如：同学 / 同事 / 朋友'))}"></label>
+    <div class="two-col">
+      <label>${e(t('开始日期（可空）'))}<input type="date" name="start" value="${e(link?.start_date)}"></label>
+      <label>${e(t('结束日期（可空）'))}<input type="date" name="end" value="${e(link?.end_date)}"></label>
+    </div>
+    <div class="editor-buttons">
+      <button type="submit" class="button primary">${e(t('保存关系'))}</button>
+      ${link?`<button type="button" class="text-button" data-remove-link>${e(t('移除这条关系'))}</button>`:''}
+    </div>
+  </form>`,async data=>{
+    const values={...scope,label:data.get('label'),start_date:data.get('start')||null,end_date:data.get('end')||null};
+    if(link)await rpc('relationship.revise',{...values,previous:link});
+    else await rpc('relationship.add',{...values,a:id,b:data.get('b')});
+    if(state.view==='people')graphLayer='all';
+  });
+  const remove=modal.querySelector<HTMLButtonElement>('[data-remove-link]');
+  if(link&&remove)remove.onclick=async()=>{
+    if(!window.confirm(t('移除这条手动关系？同框记录、人物和故事都会保留。')))return;
+    remove.disabled=true;
+    try{
+      await rpc('relationship.remove',{...scope,previous:link});
+      if(remove.isConnected)modal.close();
+      await refresh();
+    }catch(err){if(remove.isConnected)formError(remove.closest('form')!,err);}
+    finally{remove.disabled=false;}
+  };
+}
 
 async function handleClick(target:HTMLElement){
   const d=target.dataset;
@@ -371,6 +441,17 @@ async function handleClick(target:HTMLElement){
   }
   if(d.year){await selectYear(d.year);return;}
   if(d.asset){showAsset(d.asset);return;}
+  if(d.graphFocus){await focusPerson(d.graphFocus);return;}
+  if(d.layer==='all'||d.layer==='shared'||d.layer==='manual'){
+    graphLayer=d.layer;render();
+    root.querySelector<HTMLElement>(`[data-layer="${graphLayer}"]`)?.focus({preventScroll:true});
+    return;
+  }
+  if(d.revise){
+    const link=state.graph?.relationships.find(r=>r.id===d.revise);
+    if(link)await relate(link.a,link);
+    return;
+  }
   if(d.person){await showPerson(d.person);return;}
   if(d.resumeDraft){await writeStory([],undefined,d.resumeDraft);return;}
   if(d.story){const story=state.stories.find(s=>s.id===d.story);if(story)await writeStory([],story);return;}
@@ -402,7 +483,7 @@ async function handleClick(target:HTMLElement){
     case 'local-source':modal.close();await addLocalSource();break;
     case 'retry-remote-photo':{const photo=modal.querySelector('[data-variant=detail]');if(photo)await loadImage(photo);break;}
     case 'baidu-source':await showBaidu(modal,beginJob,error);break;
-    case 'analyze-faces':if(!state.summary){await openVault();if(!state.summary)return;}faceConsent();break;
+    case 'analyze-faces':if(isDemo){toast(t('虚构示例 · 只读'));return;}if(!state.summary){await openVault();if(!state.summary)return;}faceConsent();break;
     case 'write-story':await writeStory();break;
     case 'toggle-filters':
       filtersOpen=!filtersOpen;
@@ -423,10 +504,22 @@ async function handleClick(target:HTMLElement){
     case 'erase-biometrics':{if(!window.confirm(t("删除所有本地人脸特征与头像缓存？你写下的名字、关系和故事仍然保留。")))return;await rpc('biometrics.erase',{confirm:'ERASE'});imageCache.clear();await refresh();toast(t("本地特征与头像缓存已删除。历史备份和磁盘快照不在此次删除范围内。"));break;}
   }
 }
-document.addEventListener('click',event=>{const target=(event.target as Element).closest<HTMLElement>('[data-action],[data-view],[data-year],[data-asset],[data-person],[data-story],[data-resume-draft],[data-scan],[data-verify],[data-reveal],[data-write-for],[data-filter-person],[data-relate],[data-merge],[data-split]');if(target)void handleClick(target).catch(error);});
+document.addEventListener('click',event=>{const target=(event.target as Element).closest<HTMLElement>('[data-action],[data-graph-focus],[data-layer],[data-revise],[data-view],[data-year],[data-asset],[data-person],[data-story],[data-resume-draft],[data-scan],[data-verify],[data-reveal],[data-write-for],[data-filter-person],[data-relate],[data-merge],[data-split]');if(target)void handleClick(target).catch(error);});
 document.addEventListener('input',event=>{
   const field=event.target;
-  if(!(field instanceof HTMLInputElement)||field.id!=='search')return;
+  if(!(field instanceof HTMLInputElement))return;
+  if(field.id==='find-person'){
+    const query=field.value.trim().toLocaleLowerCase();
+    const buttons=root.querySelectorAll<HTMLButtonElement>('.person-directory button');
+    let matches=0;
+    for(const b of buttons){
+      b.hidden=!b.querySelector('strong')?.textContent?.toLocaleLowerCase().includes(query);
+      if(!b.hidden)matches++;
+    }
+    root.querySelector<HTMLElement>('[data-no-person]')!.hidden=matches>0;
+    return;
+  }
+  if(field.id!=='search')return;
   clearTimeout(searchTimer);
   if((event as InputEvent).isComposing)return;
   state.query=field.value;
@@ -435,6 +528,7 @@ document.addEventListener('input',event=>{
 document.addEventListener('change',event=>{
   const field=event.target;
   if(!(field instanceof HTMLSelectElement))return;
+  if(field.id==='graph-center'){void focusPerson(field.value,true).catch(error);return;}
   if(field.id==='mobile-year'){void selectYear(field.value).catch(error);return;}
   if(!field.dataset.filter)return;
   const key=field.dataset.filter;
@@ -444,7 +538,13 @@ document.addEventListener('change',event=>{
     void updateTimeline().catch(error);
   }
 });
-document.addEventListener('keydown',event=>{const t=event.target as HTMLElement;if((event.key==='Enter'||event.key===' ')&&t.matches('.graph-node')){event.preventDefault();void showPerson(t.dataset.person!).catch(error);}if(!modal.open&&event.key==='/'&&!['INPUT','TEXTAREA','SELECT'].includes(t.tagName)){event.preventDefault();document.querySelector<HTMLInputElement>('#search')?.focus();}});
+document.addEventListener('keydown',event=>{
+  const target=event.target as HTMLElement;
+  if(!modal.open&&event.key==='/'&&!['INPUT','TEXTAREA','SELECT'].includes(target.tagName)){
+    const search=root.querySelector<HTMLInputElement>('#search,#find-person,#story-search');
+    if(search){event.preventDefault();search.focus();}
+  }
+});
 modal.addEventListener('cancel',event=>{
   if(event.target===modal && closeEditor){event.preventDefault();closeEditor();}
 });

@@ -32,3 +32,5 @@ export function graphPositions(count:number,width=960,height=580):{x:number;y:nu
     return {x:width/2+Math.cos(angle)*width*.43*radius,y:height/2+Math.sin(angle)*height*.38*radius};
   });
 }
+
+export function avatar(p:Person,size=''):string{return `<span class="avatar ${size}" aria-hidden="true">${p.face_id?`<img data-face="${escapeHTML(p.face_id)}" alt="">`:`<span>${escapeHTML(p.name?.slice(0,1)||'·')}</span>`}</span>`;}
