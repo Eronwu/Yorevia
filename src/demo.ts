@@ -20,7 +20,7 @@ export async function demoCall<T>(method:string,p:Record<string,unknown>):Promis
   let result: unknown;
   const filtered=assets.filter(a=>!p.year||p.year==='all'||(p.year==='unknown'?!a.captured_at:a.captured_at?.startsWith(String(p.year))))
    .filter(a=>!p.query||a.title.includes(String(p.query)));
-  if(method==='status')result={version:'0.1.0-alpha.1',vault:demoSummary,models:{installed:false,missing:[],engine:'演示模式'},telemetry:false};
+  if(method==='status')result={version:'0.1.1-alpha.1',vault:demoSummary,models:{installed:false,missing:[],engine:'演示模式'},telemetry:false};
   else if(method==='summary')result=demoSummary;
   else if(method==='timeline')result={items:filtered,total:filtered.length,offset:0,limit:60} satisfies Timeline;
   else if(method==='people')result=people.slice(0,p.year==='2008'?2:people.length);

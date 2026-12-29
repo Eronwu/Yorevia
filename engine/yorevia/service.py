@@ -3,6 +3,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import threading
+from . import __version__
 from .vault import Vault, uid
 from .faces import model_status
 from .baidu import BaiduSource
@@ -68,7 +69,7 @@ class Service:
             raise ValueError('未知操作')
         p=params or {}
         if method=='status':
-            return {'version':'0.1.0-alpha.1','vault':self.vault.summary() if self.vault else None,
+            return {'version':__version__,'vault':self.vault.summary() if self.vault else None,
                     'vault_session':self.vault_session,'models':model_status(),'transport':'local','telemetry':False}
         if method=='vault.open':
             if self.active and self.jobs[self.active]['status']=='running':
