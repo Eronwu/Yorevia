@@ -1,11 +1,12 @@
+import {openViewer} from './viewer.js';
 import {freshFilters,timelineParams,timelineControls,timelineGrid,type TimelineFilters} from './timeline.js';
 import {icon} from './icons.js';
 import {t,locale,preference,setPreference,subscribe,translateError} from './i18n.js';
 import {openStoryEditor} from './storyEditor.js';
 import {showBaidu} from './baidu.js';
-import type { AssetDetail, DraftSummary, StoryDraft, Graph, Job, Person, Status, Story, Summary, Timeline } from './types.js';
+import type { DraftSummary, StoryDraft, Graph, Job, Person, Status, Story, Summary, Timeline } from './types.js';
 import {chooseFolder,isDemo,isDesktop,isLocalWeb,revealAsset,rpc} from './bridge.js';
-import {dateEvidence,dateLabel,escapeHTML as e,graphPositions,personName} from './domain.js';
+import {dateLabel,escapeHTML as e,graphPositions,personName} from './domain.js';
 
 type View='timeline'|'people'|'stories'|'settings';
 const root=document.querySelector<HTMLDivElement>('#app')!;
@@ -176,15 +177,15 @@ async function loadImage(target:Element){
   const face=target.getAttribute('data-face'),media=target.getAttribute('data-media');
   const remote=target.hasAttribute('data-remote-photo'),variant=target.getAttribute('data-variant')||'grid';
   const key=face?'face:'+face:'media:'+media;
-  const status=variant==='detail'&&remote?target.parentElement?.querySelector<HTMLElement>('[data-photo-status]'):null;
-  const retry=variant==='detail'&&remote?target.parentElement?.querySelector<HTMLButtonElement>('[data-action="retry-remote-photo"]'):null;
+  const status=variant==='detail'?target.parentElement?.querySelector<HTMLElement>('[data-photo-status]'):null;
+  const retry=variant==='detail'?target.parentElement?.querySelector<HTMLButtonElement>('[data-action="retry-remote-photo"]'):null;
   target.classList.remove('failed');target.classList.add('loading');
-  if(status)status.textContent=t('正在加载网盘预览…');
+  if(status)status.textContent=remote?t('正在加载网盘预览…'):t('正在打开资料…');
   if(retry)retry.hidden=true;
   try{
     let url=remote?undefined:imageCache.get(key);
-    if(!url){const data=await rpc<{data:string|null}>('image',face?{face_id:face}:{asset_id:media,variant});
-      if(!data.data)throw new Error(t('网盘暂未提供可用预览。'));
+    if(!url){const data=await rpc<{data:string|null}>('image',{...(face?{face_id:face}:{asset_id:media,variant}),...vaultScope()});
+      if(!data.data)throw new Error(remote?t('网盘暂未提供可用预览。'):t('暂时没有预览'));
       url=data.data;
       if(!remote){if(imageCache.size>180)imageCache.delete(imageCache.keys().next().value!);imageCache.set(key,url);}
     }
@@ -344,7 +345,14 @@ function requestClose() {
   if (closeEditor) closeEditor();
   else modal.close();
 }
-async function showAsset(id:string){const a=await rpc<AssetDetail>('asset.detail',{asset_id:id});showModal(e(a.title),`<div class="asset-detail">${(a.thumb||a.remote_photo)?`<img class="detail-photo" ${a.remote_photo?'data-remote-photo="1" data-variant="detail"':''} data-media="${e(id)}" alt="${e(a.title)}">`:''}${a.remote_photo?`<p class="hint" data-photo-status role="status">${e(t('正在加载网盘预览…'))}</p><button class="button secondary small" data-action="retry-remote-photo" hidden>${e(t('重试网盘预览'))}</button>`:''}<div class="asset-meta"><span>${dateLabel(a.captured_at)} · ${dateEvidence(a.date_source)}</span>${a.remote_photo?'':`<button class="text-button" data-reveal="${e(id)}">${e(t("在文件夹中查看 ↗"))}</button>`}</div><div class="date-correction"><label>${e(t("修正日期"))}<input id="corrected-date" type="date" value="${e(a.captured_at?.slice(0,10)||'')}"></label><button class="button secondary small" data-date="${e(id)}">${e(t("保存日期"))}</button></div>${a.note_text?`<pre class="note-text">${e(a.note_text)}</pre>`:''}${a.faces.length?`<div class="detail-faces">${a.faces.map(f=>`<button class="face-chip" data-person="${e(f.person_id)}"><span class="avatar small-avatar"><img data-face="${e(f.id)}" alt=""></span>${e(f.name||t("未命名人物"))}</button>`).join('')}</div>`:''}<div class="detail-stories">${a.stories.map(s=>`<article><small>${dateLabel(s.happened_at)}</small><h3>${e(s.title)}</h3><p>${e(s.body)}</p><button class="text-button" data-story="${e(s.id)}">${e(t("继续写"))}</button></article>`).join('')}</div><button class="button primary" data-write-for="${e(id)}">${icon('stories')}${e(t("写下这段故事"))}</button><p class="hint">${e(t("参考资料："))}${a.locations.map(l=>e(l.name+'/'+l.relative_path)).join(' / ')||e(t("只读示例资料"))}</p></div>`);}
+function showAsset(id:string){
+  if(closeEditor)return;
+  openViewer({
+    id,modal,scope:vaultScope(),hydrate:hydrateImages,dateChanged:refresh,
+    timeline:state.view==='timeline'&&!modal.open?()=>state.timeline:undefined,
+    loadMore:()=>updateTimeline(true)
+  });
+}
 async function showPerson(id:string){const all=await rpc<Person[]>('people');const p=all.find(x=>x.id===id);if(!p)return;const faceList=await rpc<{items:{id:string;asset_id:string;captured_at:string|null;title:string}[];total:number}>('person.faces',{person_id:id});
   showModal(e(personName(p)),`<div class="person-header">${avatar(p,'large-avatar')}<div><p>${e(t("最早影像：{date}",{date:dateLabel(p.first_seen)}))}</p><p>${e(t("最近影像：{date}",{date:dateLabel(p.last_seen)}))}</p><small>${e(t("仅表示资料中的时间，不代表相识或关系结束。"))}</small></div></div><form class="person-form"><label>${e(t("你如何称呼这个人"))}<input name="name" maxlength="100" value="${e(p.name)}" placeholder="${e(t("名字或只有你知道的称呼"))}"></label><label>${e(t("关于这个人"))}<textarea name="description" rows="3" maxlength="5000">${e(p.description)}</textarea></label><button type="submit" class="button primary small">${e(t("保存名字与说明"))}</button></form><div class="person-tools"><button class="button secondary" data-filter-person="${e(id)}">${e(t("查看相关时光"))}</button><button class="button secondary" data-relate="${e(id)}">${e(t("记录真实关系"))}</button></div>${all.length>1?`<div class="merge-row"><label>${e(t("其实是同一个人？"))}<select id="merge-target"><option value="">${e(t("选择另一个分组"))}</option>${all.filter(x=>x.id!==id).map(x=>`<option value="${e(x.id)}">${e(personName(x))} · ${x.count} ${e(t("张"))}</option>`).join('')}</select></label><button class="button secondary small" data-merge="${e(id)}">${e(t("合并到此人物"))}</button></div>`:''}<h3 class="face-heading">${e(t("归类到这里的人像"))} <small>${faceList.total} ${e(t("个 · 显示前 100 个"))}</small></h3><div class="face-review">${faceList.items.map(f=>`<div><button data-asset="${e(f.asset_id)}"><img data-face="${e(f.id)}" alt="${e(f.title)}"><small>${e(f.captured_at?.slice(0,4)||t("未知年份"))}</small></button><button class="text-button" data-split="${e(f.id)}">${e(t("不是此人 · 拆分"))}</button></div>`).join('')}</div>`,async data=>{await rpc('person.rename',{person_id:id,name:data.get('name'),description:data.get('description')});});
 }
@@ -362,13 +370,12 @@ async function handleClick(target:HTMLElement){
     return;
   }
   if(d.year){await selectYear(d.year);return;}
-  if(d.asset){await showAsset(d.asset);return;}
+  if(d.asset){showAsset(d.asset);return;}
   if(d.person){await showPerson(d.person);return;}
   if(d.resumeDraft){await writeStory([],undefined,d.resumeDraft);return;}
   if(d.story){const story=state.stories.find(s=>s.id===d.story);if(story)await writeStory([],story);return;}
   if(d.scan||d.verify){await beginJob('scan.start',{source_id:d.scan||d.verify,force:Boolean(d.verify)});return;}
   if(d.reveal){await revealAsset(d.reveal);return;}
-  if(d.date){const date=modal.querySelector<HTMLInputElement>('#corrected-date')?.value;await rpc('asset.date',{asset_id:d.date,date:date||null});await refresh();await showAsset(d.date);return;}
   if(d.writeFor){await writeStory([d.writeFor]);return;}
   if(d.filterPerson){
     const year=state.year;
@@ -416,7 +423,7 @@ async function handleClick(target:HTMLElement){
     case 'erase-biometrics':{if(!window.confirm(t("删除所有本地人脸特征与头像缓存？你写下的名字、关系和故事仍然保留。")))return;await rpc('biometrics.erase',{confirm:'ERASE'});imageCache.clear();await refresh();toast(t("本地特征与头像缓存已删除。历史备份和磁盘快照不在此次删除范围内。"));break;}
   }
 }
-document.addEventListener('click',event=>{const target=(event.target as Element).closest<HTMLElement>('[data-action],[data-view],[data-year],[data-asset],[data-person],[data-story],[data-resume-draft],[data-scan],[data-verify],[data-reveal],[data-date],[data-write-for],[data-filter-person],[data-relate],[data-merge],[data-split]');if(target)void handleClick(target).catch(error);});
+document.addEventListener('click',event=>{const target=(event.target as Element).closest<HTMLElement>('[data-action],[data-view],[data-year],[data-asset],[data-person],[data-story],[data-resume-draft],[data-scan],[data-verify],[data-reveal],[data-write-for],[data-filter-person],[data-relate],[data-merge],[data-split]');if(target)void handleClick(target).catch(error);});
 document.addEventListener('input',event=>{
   const field=event.target;
   if(!(field instanceof HTMLInputElement)||field.id!=='search')return;
