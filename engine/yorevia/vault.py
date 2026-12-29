@@ -88,9 +88,12 @@ class Vault:
     def summary(self) -> dict:
         with self.db() as db:
             count = lambda table: db.execute(f'SELECT count(*) FROM {table}').fetchone()[0]
-            years = [r[0] for r in db.execute("SELECT DISTINCT substr(captured_at,1,4) AS year FROM assets WHERE captured_at IS NOT NULL ORDER BY year DESC")]
+            periods = [dict(r) for r in db.execute('''SELECT substr(captured_at,1,4) AS year,
+                       count(*) AS count,substr(min(captured_at),1,10) AS first,substr(max(captured_at),1,10) AS last
+                       FROM assets WHERE captured_at IS NOT NULL GROUP BY year ORDER BY year DESC''')]
+            years = [p['year'] for p in periods]
             return {'path': str(self.root), 'assets': count('assets'), 'people': count('people'),
-                    'stories': count('stories'), 'years': years,
+                    'stories': count('stories'), 'years': years, 'periods': periods,
                     'has_local_photos': bool(db.execute('''SELECT 1 FROM assets a WHERE a.kind='photo'
                         AND EXISTS(SELECT 1 FROM locations l WHERE l.asset_id=a.id AND l.available=1)
                         LIMIT 1''').fetchone()),
@@ -197,6 +200,13 @@ class Vault:
             if len(str(year)) != 4 or not str(year).isdigit():
                 raise ValueError('无效年份')
             terms.append(f'substr({alias}.captured_at,1,4)=?'); params.append(str(year))
+        # A timeline day is a calendar date, including the last day's EXIF times.
+        start, end = filters.get('start_date'), filters.get('end_date')
+        if start is not None or end is not None:
+            if not all(isinstance(d, str) and checked_date(d) for d in (start, end)) or start > end:
+                raise ValueError('请选择有效的起止日期。')
+            terms.append(f'{alias}.captured_at>=? AND {alias}.captured_at<?')
+            params.extend((start, end + 'Z'))
         for key in ('person_id', 'with_person_id'):
             person = filters.get(key)
             if person:
@@ -288,9 +298,31 @@ class Vault:
                 (SELECT count(*) FROM story_assets s WHERE s.asset_id=a.id) AS story_count
                 FROM assets a WHERE {where} ORDER BY a.captured_at IS NULL,a.captured_at {direction},a.id LIMIT ? OFFSET ?''',
                 [filters.get('include_excerpt') is True, *params, limit, offset]).fetchall()
+            companions = None
+            if filters.get('include_companions') is True:
+                # The strip is derived from the whole filtered result and the
+                # same snapshot as the displayed page. No hidden or off-period
+                # sightings are used, including for the representative crop.
+                companions = []
+                companion_count = 0
+                if total and db.execute('SELECT 1 FROM faces WHERE ignored=0 LIMIT 1').fetchone():
+                    for r in db.execute(f'''WITH hits AS (
+                        SELECT f.person_id,count(DISTINCT a.id) AS n,min(f.id) AS face_id
+                        FROM assets a CROSS JOIN faces f ON f.asset_id=a.id
+                        WHERE f.ignored=0 AND {where} GROUP BY f.person_id)
+                        SELECT p.id,p.name,h.n AS count,h.face_id,count(*) OVER() AS total
+                        FROM hits h JOIN people p ON p.id=h.person_id
+                        ORDER BY h.n DESC,p.created_at,p.id LIMIT 8''', params):
+                        row = dict(r)
+                        companion_count = row.pop('total')
+                        companions.append(row)
+                selected = [dict(r) for r in db.execute('SELECT id,name FROM people WHERE id IN (?,?)',
+                           (filters.get('person_id'), filters.get('with_person_id')))]
         page = {'items': [dict(r) for r in rows], 'total': total, 'offset': offset, 'limit': limit}
         if include_months:
             page['months'] = months
+        if companions is not None:
+            page.update(companions=companions, companion_count=companion_count, selected_people=selected)
         return page
 
     def asset_path(self, asset_id: str) -> Path:
@@ -357,7 +389,7 @@ class Vault:
 
     def people(self, **filters) -> list:
         where, params = self._filter(filters)
-        period = filters.get('year') not in (None, '', 'all')
+        period = bool(filters.get('start_date')) or filters.get('year') not in (None, '', 'all')
         with self.db() as db:
             return self._people(db, where, params, only_seen=period)
 
@@ -448,15 +480,20 @@ class Vault:
             db.execute('BEGIN')
             nodes = self._people(db, where, params, only_seen=year == 'unknown')
             relation = [dict(r) for r in db.execute('SELECT * FROM relationships')]
+            first, last = filters.get('start_date'), filters.get('end_date')
             if year not in (None, '', 'all', 'unknown'):
-                relation = [r for r in relation if (not r['start_date'] or r['start_date'][:4] <= str(year))
-                            and (not r['end_date'] or r['end_date'][:4] >= str(year))]
+                first = max(first or '', f'{year}-01-01')
+                last = min(last or '9999-12-31', f'{year}-12-31')
+            if first:
+                relation = [r for r in relation if first <= last
+                            and (not r['start_date'] or r['start_date'] <= last)
+                            and (not r['end_date'] or r['end_date'] >= first)]
                 # A dated relationship is independent of photos that year. A
                 # wholly undated label by itself cannot place someone in a year.
                 recorded = {person for r in relation if r['start_date'] or r['end_date']
                             for person in (r['a'], r['b'])}
                 nodes = [p for p in nodes if p['count'] or p['id'] in recorded]
-            if year not in (None, '', 'all'):
+            if first or year not in (None, '', 'all'):
                 visible = {p['id'] for p in nodes}
                 relation = [r for r in relation if r['a'] in visible and r['b'] in visible]
             if filters.get('auto_focus') and not any(p['id'] == focus for p in nodes):

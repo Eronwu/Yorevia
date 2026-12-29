@@ -199,3 +199,40 @@ def test_graph_keeps_dated_relationships_without_inventing_sightings(library):
     library.erase_biometrics()
     assert not library.people(year='2011')
     assert library.graph(year='2011', focus_id='a')['relationships'] == [link]
+
+
+def test_companions_follow_exact_period_filters_and_all_pages(library):
+    with library.db() as db:
+        db.execute("UPDATE assets SET captured_at='2021-04-01T23:59:59' WHERE id='p64'")
+    scope = dict(start_date='2021-04-01', end_date='2021-04-01', include_companions=True, include_months=True)
+    page = library.timeline(**scope, order='oldest', limit=2)
+    assert page['total'] == 65 and len(page['items']) == 2
+    assert page['months'] == [{'month':'2021-04','count':65}]
+    assert page['companion_count'] == 2
+    assert [(p['id'],p['count'],p['face_id']) for p in page['companions']]==[('a',1,'4'),('c',1,'6')]
+    for more in (dict(month='unknown'), dict(kind='note'), dict(query='Lake 33'), dict(stories='linked')):
+        assert not library.timeline(**scope, **more)['companions']
+    assert library.timeline(**scope, person_id='b')['selected_people']==[dict(id='b',name='')]
+    multi = library.timeline(start_date='2011-03-06',end_date='2021-04-01',include_companions=True)
+    assert [(p['id'],p['count']) for p in multi['companions']]==[('a',2),('b',1),('c',1)]
+    assert library.timeline(start_date='2011-03-06',end_date='2021-07-02')['total']==67
+    assert library.summary()['periods']==[
+        dict(year='2021', count=66, first='2021-04-01', last='2021-07-02'),
+        dict(year='2011', count=1, first='2011-03-06', last='2011-03-06')]
+
+
+@pytest.mark.parametrize('start,end',[('2020-02-30','2021-01-01'),('2018-01-01',None),
+    (None,'2020-01-01'),('2020-01-02','2020-01-01'),(True,123),('','')])
+def test_period_validation(library,start,end):
+    with pytest.raises(ValueError):
+        library.timeline(start_date=start,end_date=end)
+
+
+def test_graph_links_intersect_exact_days_independently_of_sightings(library):
+    rel = library.add_relationship('a','b','山友','2021-03-01','2021-04-01')
+    for date in ('2021-03-01','2021-04-01'):
+        graph=library.graph(start_date=date,end_date=date,focus_id='a')
+        assert graph['relationships']==[rel]
+        assert [edge['b'] for edge in graph['edges']]==(['c'] if date.endswith('04-01') else [])
+    assert not library.graph(start_date='2021-04-02',end_date='2022-04-02')['relationships']
+    assert not library.people(start_date='2021-03-01',end_date='2021-03-31')
