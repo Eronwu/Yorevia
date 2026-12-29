@@ -115,6 +115,20 @@ def main():
                 demo.set_content(html_document(True))
                 demo.locator('.memory-card').first.wait_for()
                 assert demo.locator('[data-action="exit-demo"]').count() == 0
+                assert demo.locator('[data-action=write-story],[data-action=add-source]').count() == 0
+                demo.select_option('#filter-month','2023-10')
+                demo.wait_for_function("document.querySelectorAll('.memory-card').length===3")
+                first = demo.locator('.memory-card').first
+                first.click()
+                demo.locator('#modal .detail-photo.loaded').wait_for()
+                demo.wait_for_function("document.querySelector('#modal .detail-photo').naturalWidth > 0")
+                assert first.locator('img').get_attribute('src') == demo.locator('#modal .detail-photo').get_attribute('src')
+                demo.keyboard.press('ArrowRight')
+                demo.get_by_text('2 / 3',exact=True).wait_for()
+                demo.keyboard.press('Escape')
+                demo.locator('.nav-main [data-view=people]').click()
+                demo.locator('[data-companion="person1"]').click()
+                demo.wait_for_function("document.querySelectorAll('.memory-card').length===4")
                 demo.locator('.nav-main [data-view=stories]').click()
                 demo.locator('.story-card').first.click()
                 assert demo.locator('#modal textarea').is_disabled()

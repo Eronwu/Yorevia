@@ -274,6 +274,9 @@ export function openStoryEditor({modal, session, people, assetIds, story, draft,
     form.querySelectorAll('input,textarea,button').forEach(control=>control.setAttribute('disabled',''));
     reading(true);
     preview.hidden=true;
+    form.querySelectorAll('.person-checks label:not(:has(:checked))').forEach(label=>label.remove());
+    if(!selected.size)form.querySelector('.story-people')?.remove();
+    warning.classList.add('demo-label');
     warning.textContent = t('虚构示例 · 只读');
   }
   window.addEventListener('beforeunload', beforeUnload);

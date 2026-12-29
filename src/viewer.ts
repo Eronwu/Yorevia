@@ -41,7 +41,7 @@ function viewerInfo(a:AssetDetail) {
     <div class="detail-faces">${faces.map(f=>`<button class="face-chip" data-person="${e(f.person_id)}">
       <span class="avatar small-avatar">${f.id?`<img data-face="${e(f.id)}" alt="">`:e(f.name.slice(0,1))}</span>
       ${e(f.name||t("未命名人物"))}</button>`).join('')}</div>
-    <button class="button primary" data-write-for="${e(a.id)}">${icon('stories')}${e(t('写下这段故事'))}</button>
+    ${isDemo?'':`<button class="button primary" data-write-for="${e(a.id)}">${icon('stories')}${e(t('写下这段故事'))}</button>`}
     <div class="detail-stories">${a.stories.map(story=>`<article>
       <small>${e(dateLabel(story.happened_at))}</small><h3>${e(story.title)}</h3><p>${e(story.body)}</p>
       <button class="text-button" data-story="${e(story.id)}">${e(isDemo?t('查看故事'):t('继续写'))} ${icon('arrow')}</button>

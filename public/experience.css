@@ -434,3 +434,5 @@
 .import-summary [data-action=review-scan] {color:#883e29}
 .import-summary [data-action=dismiss-scan] {width:36px;height:36px;flex-shrink:0;padding:0;border-radius:50%}
 .import-summary [data-action=dismiss-scan]:hover {background:#dbe1cd}
+
+.story-editor .demo-label {color:var(--olive)}

@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parents[1]
 
 def bundle(demo=True):
     result=[]
-    for filename in ('messages.js','i18n.js','domain.js','icons.js','timeline.js','graph.js','demo.js','bridge.js','viewer.js','baidu.js','storyIndex.js','storyLinks.js','storyEditor.js','app.js'):
+    for filename in ('messages.js','i18n.js','domain.js','icons.js','timeline.js','graph.js','demoArtwork.js','demo.js','bridge.js','viewer.js','baidu.js','storyIndex.js','storyLinks.js','storyEditor.js','app.js'):
         text=(ROOT/'dist'/filename).read_text(encoding='utf-8')
         text=re.sub(r'^import .*?;\s*$', '', text, flags=re.M)
         text=re.sub(r'\bexport (?=(?:async |const |function |let |class ))','',text)

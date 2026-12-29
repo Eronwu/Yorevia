@@ -1,3 +1,4 @@
+import {landscape} from './demoArtwork.js';
 import type {Asset,Graph,Person,Story,Summary,Timeline} from './types.js';
 
 // All demo views derive their counts and links from the same fictional records.
@@ -97,12 +98,4 @@ export async function demoCall<T>(method:string,p:Record<string,unknown>):Promis
   }else if(method==='person.faces')result={items:[],total:0};
   else throw new Error('虚构示例 · 只读');
   return result as T;
-}
-
-export function landscape(id:string):string{
-  const i=Number(id.replace(/\D/g,''))||1;
-  const palettes=[['#d9d3ba','#8c9c89','#485e54','#c6a07f'],['#d5dce0','#8fa5aa','#4e747b','#d7b596'],['#e4d8bf','#9eaa84','#64765a','#bc866a']];
-  const c=palettes[i%palettes.length]!;
-  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="840" height="620" viewBox="0 0 840 620"><defs><filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".6" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope=".10"/></feComponentTransfer></filter><linearGradient id="sky" x2="0" y2="1"><stop stop-color="${c[0]}"/><stop offset="1" stop-color="#ebe4d3"/></linearGradient></defs><rect width="840" height="620" fill="url(#sky)"/><circle cx="${600-i*25}" cy="120" r="45" fill="#f1e9cf"/><path d="M0 350 L130 190 220 280 380 120 560 320 710 190 840 300V620H0" fill="${c[1]}"/><path d="M0 470 Q150 280 300 400T560 390T840 370V620H0" fill="${c[2]}"/><path d="M0 490Q220 410 420 490T840 460V620H0" fill="${c[0]}"/>${i%2?`<path d="M440 620Q350 540 480 485" fill="none" stroke="${c[3]}" stroke-width="42"/><rect x="170" y="330" width="100" height="130" fill="${c[3]}"/><path d="M155 332L218 275L283 332" fill="#555e50"/><rect x="205" y="380" width="28" height="80" fill="#53534c"/>`:`<path d="M0 520Q200 470 400 530T840 500" stroke="#f0ebdc" stroke-width="3" fill="none"/><path d="M380 515h90l-20 18h-55z" fill="${c[2]}"/><path d="M425 511V455l45 56z" fill="#ede5ce"/>`}<rect width="840" height="620" filter="url(#grain)" opacity=".55"/></svg>`;
-  return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
 }

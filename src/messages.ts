@@ -1,5 +1,6 @@
 // Local, app-owned interface strings only. Never apply to user-authored content.
 export const english:Record<string,string>={
+  "本示例只使用虚构内容。导入资料、写故事和导出需要启动本地网页版。": "The demo uses fictional content. Start the local web app to import memories, write stories or export your work.",
   "收起导入摘要": "Dismiss import summary",
   "全库有 {count} 份日期待确认": "Undated items in vault · {count}",
   "查看导入异常": "Review import issues",
@@ -320,7 +321,6 @@ export const english:Record<string,string>={
   "曾经同行": "Shared moments",
   "同框证据": "Shared photos",
   "你确认的关系": "Relationships you confirmed",
-  "连线不代表关系亲疏 · 画面最多展示 24 位人物": "Lines do not measure closeness · Up to 24 people are shown",
   "还没有归类的人像": "No faces grouped yet",
   "先连接照片目录，再同意本地人像分析。不会查询陌生人身份，也不会自动推断你们的真实关系。": "Connect a photo folder, then consent to on-device face analysis. Yorevia does not identify strangers or infer real relationships.",
   "不止影像，": "More than photos:",
