@@ -578,15 +578,29 @@ class Vault:
                 db.execute('INSERT INTO story_people VALUES(?,?)',(story_id,person_id))
         return {'id':story_id}
 
-    def stories(self) -> list:
+    def stories(self, *, story_id: str | None = None, with_cover: bool = False) -> list:
+        """Batch references in one snapshot, without loading every story for a photo edit."""
+        subset = ' WHERE id=?' if story_id is not None else ''
+        refs = ' WHERE story_id=?' if story_id is not None else ''
+        params = (story_id,) if story_id is not None else ()
         with self.db() as db:
-            result=[]
-            for row in db.execute('SELECT * FROM stories ORDER BY happened_at IS NULL,happened_at DESC,created_at DESC'):
-                story=dict(row)
-                story['asset_ids']=[r[0] for r in db.execute('SELECT asset_id FROM story_assets WHERE story_id=?',(row['id'],))]
-                story['person_ids']=[r[0] for r in db.execute('SELECT person_id FROM story_people WHERE story_id=?',(row['id'],))]
-                result.append(story)
-            return result
+            db.execute('BEGIN')
+            result = {row['id']: dict(row, asset_ids=[], person_ids=[]) for row in db.execute(
+                'SELECT * FROM stories' + subset + ' ORDER BY happened_at IS NULL,happened_at DESC,created_at DESC,id', params)}
+            if not result:
+                return []
+            for row in db.execute("""SELECT story_id,asset_id,thumb FROM story_assets
+                                     JOIN assets ON id=asset_id""" + refs +
+                                  ' ORDER BY story_id,captured_at IS NULL,captured_at DESC,asset_id', params):
+                story = result[row['story_id']]
+                story['asset_ids'].append(row['asset_id'])
+                # Only cached local media can be a cover. Never fetch a remote preview for the index.
+                if with_cover and row['thumb']:
+                    story.setdefault('cover_id', row['asset_id'])
+            for row in db.execute('SELECT story_id,person_id FROM story_people' + refs +
+                                  ' ORDER BY story_id,person_id', params):
+                result[row['story_id']]['person_ids'].append(row['person_id'])
+            return list(result.values())
 
     def analyze_faces(self, progress, cancelled, engine=None) -> dict:
         import numpy as np

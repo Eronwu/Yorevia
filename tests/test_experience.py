@@ -146,3 +146,16 @@ def test_local_zoom_is_bounded_oriented_and_never_serves_replaced_bytes(library,
     assert zoom() is None
     assert library.image(asset)['data'] == thumb
     assert library.image('text', variant='zoom')['data'] is None
+
+
+def test_story_index_is_filtered_and_cover_is_opt_in(library):
+    saved = library.save_story('new','body',asset_ids=['p01','older','text'],person_ids=['a','c'])
+    with library.db() as db:
+        db.execute("UPDATE assets SET thumb='foo.jpg' WHERE id='p01'")
+    assert not any('cover_id' in story for story in library.stories())
+    assert len(library.stories(with_cover=True)) == 2
+    story, = library.stories(story_id=saved['id'],with_cover=True)
+    assert story['cover_id']=='p01'
+    assert story['asset_ids']==['text','p01','older']
+    assert story['person_ids']==['a','c']
+    assert library.stories(story_id='missing')==[]

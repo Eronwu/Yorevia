@@ -1,5 +1,6 @@
+import {referencePanel,attachReferences} from './storyLinks.js';
 import {rpc, isDemo} from './bridge.js';
-import {escapeHTML as e, personName} from './domain.js';
+import {escapeHTML as e,dateLabel} from './domain.js';
 import {t, translateError} from './i18n.js';
 import type {Person, Story, StoryDraft} from './types.js';
 
@@ -12,45 +13,57 @@ interface EditorOptions {
   modal:HTMLDialogElement;
   session?:string;
   people:Person[];
+  hasAssets:boolean;
+  hydrate:()=>void;
   assetIds:string[];
   story?:Story;
   draft?:StoryDraft;
-  finished:(message?:string)=>void;
+  finished:(message?:string,saved?:boolean)=>void;
 }
 
-export function openStoryEditor({modal, session, people, assetIds, story, draft, finished}:EditorOptions) {
+export function openStoryEditor({modal, session, people, assetIds, story, draft, finished, hydrate, hasAssets}:EditorOptions) {
   const initial = draft ?? story;
   const storyId = draft?.story_id ?? story?.id ?? null;
   const base = draft?.base_updated_at ?? story?.updated_at ?? null;
-  const linked = initial?.asset_ids ?? assetIds;
+  const linked = new Set(initial?.asset_ids ?? assetIds);
   const selected = new Set(initial?.person_ids);
-  const refs = people.map(person => `<label>
-    <input type="checkbox" name="person" value="${e(person.id)}" ${selected.has(person.id)?'checked':''}>
-    ${e(personName(person))}</label>`).join('');
   const heading = draft ? t('继续写草稿') : story ? t('续写这段故事') : t('你想从哪里说起？');
   modal.innerHTML = `
     <button class="modal-close" data-action="close-modal" aria-label="${e(t('关闭'))}">×</button>
-    <h2 id="modal-title">${e(heading)}</h2>
+    <h2 id="modal-title">${e(isDemo?t('查看故事'):heading)}</h2>
     <form class="story-form story-editor" autocomplete="off">
-      <label>${e(t('故事标题'))}
-        <input name="title" maxlength="200" required autofocus placeholder="${e(t('例如：第一次独自离开家的那天'))}">
-      </label>
-      <label>${e(t('发生日期'))} <small>${e(t('不确定时留空'))}</small>
-        <input type="date" name="date" value="${e(initial?.happened_at ?? '')}">
-      </label>
-      <label>${e(t('当时的故事'))}
-        <textarea name="body" rows="8" placeholder="${e(t('画面之外，还有哪些你记得的细节？'))}"></textarea>
-      </label>
-      ${refs?`<fieldset><legend>${e(t('与这段故事有关的人'))}</legend><div class="person-checks">${refs}</div></fieldset>`:''}
-      <div class="editor-notes">
-        <span>${e(t('绑定 {count} 份资料 · 保存到你的人生资料库，不上传。',{count:linked.length}))}</span>
-        <span role="status" data-draft-state="idle" ${session?'':'hidden'}></span>
-        <span role="alert" data-editor-error></span>
+      <div class="editor-layout">
+        <section class="writing-pane">
+          <div class="writing-toolbar">
+            <span data-length></span>
+            <button type="button" class="text-button" data-preview-story aria-pressed="false">${e(t('预览故事'))}</button>
+          </div>
+          <div class="writing-fields">
+            <label>${e(t('故事标题'))}
+              <input name="title" maxlength="200" required autofocus placeholder="${e(t('例如：第一次独自离开家的那天'))}">
+            </label>
+            <label class="story-date">${e(t('发生日期'))}
+              <input type="date" name="date" value="${e(initial?.happened_at ?? '')}">
+              <small>${e(t('不确定时留空'))}</small>
+            </label>
+            <label>${e(t('当时的故事'))}
+              <textarea name="body" rows="10" placeholder="${e(t('画面之外，还有哪些你记得的细节？'))}"></textarea>
+            </label>
+          </div>
+          <article class="story-paper" hidden tabindex="0"><h3></h3><time></time><p></p></article>
+        </section>
+        ${referencePanel(people,selected,hasAssets)}
       </div>
-      <div class="editor-buttons">
-        <button class="button primary" type="submit">${e(t('保存这段故事'))}</button>
-        <button class="button secondary" type="button" data-save-copy hidden>${e(t('另存为新故事'))}</button>
-        ${session?`<button class="text-button" type="button" data-save-draft>${e(t('保留草稿并关闭'))}</button>`:''}
+      <div class="editor-actions">
+        <div class="editor-notes">
+          <span role="status" data-draft-state="idle" ${session?'':'hidden'}></span>
+          <span role="alert" data-editor-error></span>
+        </div>
+        <div class="editor-buttons" ${isDemo?'hidden':''}>
+          ${session?`<button class="text-button" type="button" data-save-draft>${e(t('保留草稿并关闭'))}</button>`:''}
+          <button class="button secondary" type="button" data-save-copy hidden>${e(t('另存为新故事'))}</button>
+          <button class="button primary" type="submit" aria-keyshortcuts="Control+Enter Meta+Enter">${e(t('保存这段故事'))}<kbd aria-hidden="true">Ctrl / ⌘ ↵</kbd></button>
+        </div>
       </div>
     </form>
     <dialog class="draft-confirm" aria-labelledby="draft-confirm-title" aria-describedby="draft-explainer">
@@ -84,10 +97,43 @@ export function openStoryEditor({modal, session, people, assetIds, story, draft,
     const data = new FormData(form);
     return {
       title:title.value, body:body.value, happened_at:data.get('date') || null,
-      asset_ids:linked, person_ids:data.getAll('person'), story_id:storyId, base_updated_at:base
+      asset_ids:[...linked], person_ids:data.getAll('person'), story_id:storyId, base_updated_at:base
     };
   }
   const original = JSON.stringify(values());
+  const detachReferences=attachReferences(form,linked,scope,hydrate);
+  const fields=form.querySelector<HTMLElement>('.writing-fields')!;
+  const preview=form.querySelector<HTMLButtonElement>('[data-preview-story]')!;
+  const paper=form.querySelector<HTMLElement>('.story-paper')!;
+  const length=form.querySelector<HTMLElement>('[data-length]')!;
+  function updateLength(){
+    length.textContent=t('正文 {count} 字',{count:Array.from(body.value).length});
+  }
+  function reading(on:boolean){
+    preview.setAttribute('aria-pressed',String(on));
+    preview.textContent=on?t('返回编辑'):t('预览故事');
+    fields.hidden=on;paper.hidden=!on;
+    if(on){
+      const date=form.querySelector<HTMLInputElement>('[name=date]')!.value;
+      paper.querySelector('h3')!.textContent=title.value.trim()||t('未命名草稿');
+      paper.querySelector('time')!.textContent=date?dateLabel(date):'';
+      paper.querySelector('p')!.textContent=body.value||t('正文还没有内容。');
+    }
+  }
+  updateLength();
+  body.addEventListener('input',updateLength);
+  preview.onclick=()=>{reading(paper.hidden);if(paper.hidden)body.focus();else paper.focus({preventScroll:true});};
+  form.addEventListener('invalid',()=>reading(false),true);
+  form.addEventListener('keydown',event=>{
+    if(!event.isComposing&&event.key==='Escape'&&(event.target as Element).matches('[data-editor-search]')){
+      event.preventDefault();
+      requestClose();
+      return;
+    }
+    if(!isDemo&&!event.isComposing&&event.key==='Enter'&&(event.ctrlKey||event.metaKey)){
+      event.preventDefault();if(!busy)form.requestSubmit();
+    }
+  });
   function inform(kind:string, message:string) {
     status.dataset.draftState = kind;
     if (status.textContent !== message) status.textContent = message;
@@ -140,7 +186,8 @@ export function openStoryEditor({modal, session, people, assetIds, story, draft,
       if (!busy && version !== edits) autosave();
     });
   }
-  form.addEventListener('input', () => {
+  form.addEventListener('input', event => {
+    if((event.target as Element).matches('[data-editor-search]')||isDemo)return;
     edits++;
     if (!session) return;
     if (!ref && !writing && !conflict && JSON.stringify(values()) === original) {
@@ -156,13 +203,14 @@ export function openStoryEditor({modal, session, people, assetIds, story, draft,
     timer ??= setTimeout(autosave, 350);
   });
 
-  function exit(message?:string) {
+  function exit(message?:string,saved=false) {
     clearTimeout(timer);
+    detachReferences();
     window.removeEventListener('beforeunload', beforeUnload);
     document.removeEventListener('visibilitychange', onVisibility);
     modal.close();
     modal.replaceChildren();
-    finished(message);
+    finished(message,saved);
   }
   async function finish(outcome:Outcome) {
     if (busy) return;
@@ -194,7 +242,7 @@ export function openStoryEditor({modal, session, people, assetIds, story, draft,
       } else {
         if (conflict==='draft' && outcome !== 'copy') throw new Error(t('请将这次修改另存为新故事，或保留为独立草稿。'));
         await rpc('story.save', {...scope, ...ref, ...values(), as_copy:outcome==='copy'});
-        exit(t('故事已保存到你的资料库。'));
+        exit(t('故事已保存到你的资料库。'),true);
       }
     } catch (err) {
       handleConflict(err);
@@ -215,7 +263,7 @@ export function openStoryEditor({modal, session, people, assetIds, story, draft,
     if (conflict || ref || writing || JSON.stringify(values()) !== original) question.showModal();
     else exit();
   }
-  form.onsubmit = event => {event.preventDefault(); void finish('save');};
+  form.onsubmit = event => {event.preventDefault(); if(!isDemo)void finish('save');};
   copy.onclick = () => {if (form.reportValidity()) void finish('copy');};
   form.querySelector('[data-save-draft]')?.addEventListener('click', () => void finish('keep'));
   question.querySelector('[data-continue-editing]')!.addEventListener('click', () => question.close());
@@ -224,12 +272,15 @@ export function openStoryEditor({modal, session, people, assetIds, story, draft,
   if (session) inform(ref?'saved':'idle', ref?t('草稿已保存到当前资料库'):t('草稿自动保存在当前资料库，不随故事导出。'));
   if (isDemo) {
     form.querySelectorAll('input,textarea,button').forEach(control=>control.setAttribute('disabled',''));
+    reading(true);
+    preview.hidden=true;
     warning.textContent = t('虚构示例 · 只读');
   }
   window.addEventListener('beforeunload', beforeUnload);
   document.addEventListener('visibilitychange', onVisibility);
   if (!modal.open) modal.showModal();
   modal.scrollTop = 0;
+  hydrate();
   if (!isDemo) (title.value ? body : title).focus({preventScroll:true});
   return requestClose;
 }

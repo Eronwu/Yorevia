@@ -206,7 +206,7 @@ class Service:
         if method=='draft.save': return v.save_draft(**p)
         if method=='draft.discard': return v.discard_draft(**p)
         if method=='story.save': return v.save_story(**p)
-        if method=='stories': return v.stories()
+        if method=='stories': return v.stories(story_id=p.get('story_id'), with_cover=p.get('with_cover') is True)
         if method=='export': return v.export(p.get('locale'))
         if method=='biometrics.erase':
             if self.active and self.jobs[self.active]['status']=='running':

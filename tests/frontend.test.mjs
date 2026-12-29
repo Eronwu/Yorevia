@@ -129,3 +129,17 @@ test('focus graph has room for eight neighbors without hiding the full list',()=
   assert.equal((html.match(/class="orbit-person/g)??[]).length,9);
   assert.equal((html.match(/data-companion=/g)??[]).length,39);
 });
+
+import {storyPeriods,storyResults} from '../dist/storyIndex.js';
+test('story search covers people and prose, keeps undated entries and escapes all user content',()=>{
+  const people=[{id:'person1',name:'Somebody <img>'}];
+  const story={id:'s1',title:'Sailing',body:'On board <script>',asset_ids:[],person_ids:['person1'],happened_at:null};
+  const stories=[story,{...story,id:'s2',title:'Camel',body:'Desert',happened_at:'2014-04-05',person_ids:[]}];
+  assert.deepEqual(storyPeriods(stories),{assets:2,years:['2014'],unknown_dates:1});
+  const result=storyResults(stories,people,'all','someBody');
+  assert.equal(result.count,1);
+  assert.doesNotMatch(result.html,/<img>|<script>/);
+  assert.equal(storyResults(stories,people,'unknown','on BOARD').count,1);
+  assert.equal(storyResults(stories,people,'2014','sailing').count,0);
+  assert.equal(storyResults(stories,people,'2014','camel').count,1);
+});

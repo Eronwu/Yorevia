@@ -1,3 +1,4 @@
+import {storyIndex,storyPeriods,storyResults} from './storyIndex.js';
 import {graphExplorer,type GraphLayer} from './graph.js';
 import {openViewer} from './viewer.js';
 import {freshFilters,timelineParams,timelineControls,timelineGrid,type TimelineFilters} from './timeline.js';
@@ -18,6 +19,7 @@ const state:TimelineFilters & {view:View;summary:Summary|null;status:Status|null
   timeline:{items:[],total:0,offset:0,limit:60},graph:null,stories:[],drafts:[],job:null,lastJob:null,loading:false};
 let filtersOpen=false;
 let graphFocus:string|undefined;
+let storyYear='all',storyQuery='';
 let graphLayer:GraphLayer='all';
 let closeEditor:(()=>void)|undefined;
 let revision=0,searchTimer:ReturnType<typeof setTimeout>,toastTimer:ReturnType<typeof setTimeout>;
@@ -35,31 +37,37 @@ function languagePicker(){
   const labels={system:t("跟随系统"),'zh-CN':'简体中文',en:'English'} as const;
   return `<label class="language-picker">${e(t("界面语言"))} <select id="app-language">${Object.entries(labels).map(([value,label])=>`<option value="${value}"${preference()===value?' selected':''}>${e(label)}</option>`).join('')}</select></label>`;
 }
-function mobileYear(summary:Summary){
+function mobileYear(summary:Pick<Summary,'years'|'unknown_dates'|'assets'>,year:string){
   const options=['all',...summary.years,...(summary.unknown_dates?['unknown']:[])];
-  return `<div class="mobile-brand">${brand}${summary.assets&&(state.view==='timeline'||state.view==='people')?
+  return `<div class="mobile-brand">${brand}${summary.assets&&state.view!=='settings'?
     `<select id="mobile-year" aria-label="${e(t('按年份筛选'))}">${options.map(value=>
-      `<option value="${e(value)}" ${value===state.year?'selected':''}>${e(value==='all'?t('全部时光'):value==='unknown'?t('时间待确认'):value)}</option>`
+      `<option value="${e(value)}" ${value===year?'selected':''}>${e(value==='all'?t('全部时光'):value==='unknown'?t('时间待确认'):value)}</option>`
     ).join('')}</select>`:'Yorevia'}</div>`;
 }
 async function selectYear(year:string) {
   clearTimeout(searchTimer);
+  if(state.view==='stories'){
+    storyYear=year;render();
+    root.querySelector('main')?.scrollTo(0,0);
+    return;
+  }
   state.year=year;state.month='all';state.person=null;state.companion=null;
   if(state.view!=='people')state.view='timeline';
   await refresh();
   root.querySelector('main')?.scrollTo(0,0);
 }
 function shell(){
-  const s=state.summary;
-  if (!s) return welcome();
+  if (!state.summary) return welcome();
+  const s=state.view==='stories'?storyPeriods(state.stories):state.summary;
+  const activeYear=state.view==='stories'?storyYear:state.year;
   const names:{id:View;name:string;en:string}[]=[{id:'timeline',name:t("人生长廊"),en:'TIMELINE'},{id:'people',name:t("同行的人"),en:'PEOPLE'},{id:'stories',name:t("故事手记"),en:'STORIES'}];
   return `<aside class="sidebar"><button class="brand" data-action="home" aria-label="Yorevia">${brand}<span>Yorevia${locale()==='zh-CN'?'<small>往 途</small>':''}</span></button>
     <nav class="nav-main" aria-label="${e(t("主要视图"))}">${names.map(n=>`<button class="nav-item ${state.view===n.id?'active':''}" data-view="${n.id}" aria-label="${e(n.name)}" title="${e(n.name)}" ${state.view===n.id?'aria-current="page"':''}>${icon(n.id)}<span>${n.name}${locale()==='zh-CN'?`<small>${n.en}</small>`:''}</span>${state.view===n.id?'<i></i>':''}</button>`).join('')}</nav>
-    <div class="year-nav"><div class="eyebrow">${e(t("人生篇章"))}</div><button class="year ${state.year==='all'?'selected':''}" data-year="all" aria-pressed="${state.year==='all'}">${e(t("全部时光"))}<span>—</span></button>
-      ${(s?.years||[]).map(y=>`<button class="year ${state.year===y?'selected':''}" data-year="${e(y)}" aria-pressed="${state.year===y}">${e(y)}<span>·</span></button>`).join('')}
-      ${(s?.unknown_dates||0)>0?`<button class="year muted ${state.year==='unknown'?'selected':''}" data-year="unknown" aria-pressed="${state.year==='unknown'}">${e(t("时间待确认"))}<span>${s!.unknown_dates}</span></button>`:''}</div>
+    <div class="year-nav"><div class="eyebrow">${e(t("人生篇章"))}</div><button class="year ${activeYear==='all'?'selected':''}" data-year="all" aria-pressed="${activeYear==='all'}">${e(t("全部时光"))}<span>—</span></button>
+      ${(s?.years||[]).map(y=>`<button class="year ${activeYear===y?'selected':''}" data-year="${e(y)}" aria-pressed="${activeYear===y}">${e(y)}<span>·</span></button>`).join('')}
+      ${(s?.unknown_dates||0)>0?`<button class="year muted ${activeYear==='unknown'?'selected':''}" data-year="unknown" aria-pressed="${activeYear==='unknown'}">${e(t("时间待确认"))}<span>${s!.unknown_dates}</span></button>`:''}</div>
     <div class="sidebar-bottom"><button class="nav-item ${state.view==='settings'?'active':''}" data-view="settings" aria-label="${e(t('资料与隐私'))}" title="${e(t('资料与隐私'))}" ${state.view==='settings'?'aria-current="page"':''}>${icon('settings')}<span>${e(t("资料与隐私"))}</span></button><div class="local-note">${icon('lock')}<span>${e(t("记忆留在你的设备上"))}<br><small>${e(t("无账号 · 无上传 · 无遥测"))}</small></span></div></div></aside>
-    <main><header class="topbar">${mobileYear(s)}<span class="breadcrumb">${e(t("我的人生"))} <span>/</span> ${names.find(n=>n.id===state.view)?.name||t("资料与隐私")}</span><div class="top-actions">${isDemo?`<span class="demo-tag">${e(t("虚构示例 · 只读"))}</span><button class="text-button" data-action="exit-demo">${e(t("退出示例"))}</button>`:`<span class="privacy-dot">${isDesktop?t("本地模式"):isLocalWeb?t("本地网页版"):t("本地开发预览")}</span>`}<button class="button primary small" data-action="add-source">${icon('plus')}${e(t("连接资料"))}</button></div></header>
+    <main><header class="topbar">${mobileYear(s,activeYear)}<span class="breadcrumb">${e(t("我的人生"))} <span>/</span> ${names.find(n=>n.id===state.view)?.name||t("资料与隐私")}</span><div class="top-actions">${isDemo?`<span class="demo-tag">${e(t("虚构示例 · 只读"))}</span><button class="text-button" data-action="exit-demo">${e(t("退出示例"))}</button>`:`<span class="privacy-dot">${isDesktop?t("本地模式"):isLocalWeb?t("本地网页版"):t("本地开发预览")}</span>`}<button class="button primary small" data-action="add-source">${icon('plus')}${e(t("连接资料"))}</button></div></header>
       <section id="content">${renderPage()}</section><footer class="footer">${e(t("你的人生，你的记忆，你的文件。"))}<span>Yorevia · ${e(state.status?.version || '0.1.1-alpha.1')}</span></footer></main>
       ${state.job?`<aside class="job" aria-live="polite"><span class="spinner"></span><div><strong>${e(jobLabel(state.job))}</strong><small>${state.job.done} / ${state.job.total||'…'} ${e(jobActivity(state.job))}</small><progress max="${state.job.total||1}" value="${state.job.done}"></progress></div><button class="text-button" data-action="cancel-job">${e(t("取消"))}</button></aside>`:''}`;
 }
@@ -177,7 +185,7 @@ function draftLinks(all=false) {
   </section>`;
 }
 function storiesPage(){return pageHeader(t("留在岁月里的文字"),`${e(t("不止影像，"))}${locale()==='en'?' ':''}<span>${e(t("还有你记得的。"))}</span>`,t("有些转折没有留下照片。这里也为它们留一页。"),`<button class="button primary" data-action="write-story">${icon('plus')}${e(t("写下故事"))}</button>`)+
-  draftLinks(true)+(state.stories.length?`<div class="story-list">${state.stories.map((s,i)=>`<button class="story-card" data-story="${e(s.id)}"><span class="chapter-number">${String(i+1).padStart(2,'0')}</span><div><small>${dateLabel(s.happened_at)}</small><h2>${e(s.title)}</h2><p>${e(s.body.slice(0,220))}${s.body.length>220?'…':''}</p><span class="story-footer">${s.asset_ids.length} ${e(t("份参考资料 ·"))} ${s.person_ids.length} ${e(t("位人物"))} ${icon('arrow')}</span></div></button>`).join('')}</div>`:empty(t("第一篇故事，从你想起的地方开始。"),t("不需要从出生写起，也不需要每天坚持。此刻想到的那一段，就已经足够。")));
+  draftLinks(true)+(state.stories.length?storyIndex(state.stories,state.people,storyYear,storyQuery):empty(t("第一篇故事，从你想起的地方开始。"),t("不需要从出生写起，也不需要每天坚持。此刻想到的那一段，就已经足够。")));
 }
 function settingsPage(){const s=state.summary!;const model=state.status?.models;return pageHeader(t("以隐私为先"),`${e(t("一生的资料，"))}${locale()==='en'?' ':''}<span>${e(t("由你保管。"))}</span>`,t("Yorevia 不设账号、不托管私人资料。原始文件只读访问，所有分析在这台设备完成。"))+
  `<div class="settings-grid"><section class="settings-card">${languagePicker()}</section><section class="settings-card"><div class="section-title">${icon('folder')}${e(t("人生资料库"))}</div><p class="path">${e(s.path)}</p><p class="hint">${e(t("SQLite 保存记录；头像、预览和导出也保存在这个文件夹中。同步网盘前请关闭应用，不要在两台设备上同时打开同一个资料库。"))}</p><button class="button secondary" data-action="open-vault">${e(t("打开另一个资料库"))}</button></section>
@@ -249,9 +257,9 @@ async function refresh(){
     const session=editorSession(status);
     if(state.status && editorSession(state.status)!==session){
       resetFilters();imageCache.clear();state.lastJob=null;
-      graphFocus=undefined;graphLayer='all';state.graph=null;
+      graphFocus=undefined;graphLayer='all';state.graph=null;storyYear='all';storyQuery='';
     }
-    const peopleRequest=rpc<Person[]>('people',{year:state.year,...vaultScope(session)});
+    const peopleRequest=rpc<Person[]>('people',{year:state.view==='stories'?'all':state.year,...vaultScope(session)});
     const graphRequest=state.view==='people'?peopleRequest.then(nodes=>{
       const focus=nodes.find(p=>p.id===graphFocus)??nodes[0];
       return rpc<Graph>('graph',{year:state.year,focus_id:focus?.id,...vaultScope(session)});
@@ -260,7 +268,7 @@ async function refresh(){
       peopleRequest,
       state.view==='timeline'?fetchTimeline(session):Promise.resolve(state.timeline),
       graphRequest,
-      rpc<Story[]>('stories',vaultScope(session)),
+      state.view==='stories'?rpc<Story[]>('stories',{with_cover:true,...vaultScope(session)}):Promise.resolve([] as Story[]),
       session?rpc<DraftSummary[]>('draft.list',{vault_session:session}):Promise.resolve([])]);
     if(serial!==revision)return;
     if(state.view==='people'&&!people.some(p=>p.id===graphFocus))graphFocus=people[0]?.id;
@@ -358,12 +366,13 @@ async function writeStory(assetIds:string[]=[],story?:Story,draftId?:string) {
   const session = editorSession(state.status);
   const draft = draftId ? await rpc<StoryDraft>('draft.get',{vault_session:session,draft_id:draftId}) : undefined;
   // A year filter must never silently remove linked people outside that year.
-  const people = state.year==='all' ? state.people : await rpc<Person[]>('people');
+  const people = state.year==='all'||state.view==='stories'?state.people:await rpc<Person[]>('people',vaultScope(session));
   if (closeEditor || session !== editorSession(state.status)) return;
   closeEditor = openStoryEditor({
-    modal,session,people,assetIds,story,draft,
-    finished(message) {
+    modal,session,people,assetIds,story,draft,hydrate:hydrateImages,hasAssets:Boolean(state.summary?.assets),
+    finished(message,saved) {
       closeEditor=undefined;
+      if(saved&&state.view==='stories'){storyYear='all';storyQuery='';}
       if(message) toast(message);
       void refresh();
     }
@@ -454,7 +463,12 @@ async function handleClick(target:HTMLElement){
   }
   if(d.person){await showPerson(d.person);return;}
   if(d.resumeDraft){await writeStory([],undefined,d.resumeDraft);return;}
-  if(d.story){const story=state.stories.find(s=>s.id===d.story);if(story)await writeStory([],story);return;}
+  if(d.story){
+    const stories=state.view==='stories'?state.stories:await rpc<Story[]>('stories',{story_id:d.story,...vaultScope()});
+    const story=stories.find(s=>s.id===d.story);
+    if(story&&target.isConnected)await writeStory([],story);
+    return;
+  }
   if(d.scan||d.verify){await beginJob('scan.start',{source_id:d.scan||d.verify,force:Boolean(d.verify)});return;}
   if(d.reveal){await revealAsset(d.reveal);return;}
   if(d.writeFor){await writeStory([d.writeFor]);return;}
@@ -508,6 +522,14 @@ document.addEventListener('click',event=>{const target=(event.target as Element)
 document.addEventListener('input',event=>{
   const field=event.target;
   if(!(field instanceof HTMLInputElement))return;
+  if(field.id==='story-search'){
+    storyQuery=field.value;
+    const {count,html}=storyResults(state.stories,state.people,storyYear,storyQuery);
+    root.querySelector<HTMLElement>('[data-story-total]')!.textContent=t('{count} 篇故事',{count});
+    root.querySelector<HTMLElement>('.story-list')!.innerHTML=html;
+    void hydrateImages();
+    return;
+  }
   if(field.id==='find-person'){
     const query=field.value.trim().toLocaleLowerCase();
     const buttons=root.querySelectorAll<HTMLButtonElement>('.person-directory button');

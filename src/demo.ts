@@ -87,7 +87,7 @@ export async function demoCall<T>(method:string,p:Record<string,unknown>):Promis
     const relationships=demoRelations.filter(r=>relevant(r.a,r.b)&&(year==='all'||year==='unknown'||
       ((!r.start_date||r.start_date.slice(0,4)<=year)&&(!r.end_date||r.end_date.slice(0,4)>=year))));
     result={nodes,edges,relationships} satisfies Graph;
-  }else if(method==='stories')result=demoStories;
+  }else if(method==='stories')result=demoStories.filter(s=>!p.story_id||s.id===p.story_id).map(s=>({...s,cover_id:s.asset_ids[0]}));
   else if(method==='image')result={data:landscape(String(p.asset_id))};
   else if(method==='asset.detail'){
     const item=demoAssets.find(a=>a.id===p.asset_id)!;
