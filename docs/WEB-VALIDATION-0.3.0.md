@@ -2,6 +2,13 @@
 
 2026-12-29 在 Linux 云端工作区执行。使用临时资料库、合成图片、虚构人物和模拟网盘。所有读写发生在本机回环服务和临时目录内。分支为 `feat/web-0.3.0`，沿用 0.2 的本地网页版运行方式。参见[试用说明](本地网页版-试用说明.md)和[交付包启动方法](DELIVERY.md)。
 
+## 交付验收
+
+- 在干净目录用 Node.js 22.24.0 安装锁定的依赖，类型检查和构建通过。从 Git 离线包另行检出并构建，生成的网页与试用包逐文件一致。前端 20 项、百度授权服务本地测试 18 项全部通过。Python 3.12.14 下强制启用模型检查，199 项全部通过，无跳过。
+- 从解压后的试用包运行下方 9 组 Chromium 脚本，全部通过。另行检查离线示例，320、390、820、1024 和 1420 像素宽度下均可选时段、查看同行者并进入图谱，全程未请求外部资源。
+- 在 Linux 虚拟显示器上用真实 Tk 窗口选择目录，验证取消、中文与空格路径、只读导入、草稿重载、故事册导出、包含原件的备份和独立恢复。
+- 用 0.2.0 试用包创建资料库，再让 0.3.0 接续使用。故事 ID、日期、草稿中的资料和人物引用、手动关系均保留，两份原件逐字节未变。合并人物后创建含原件的备份，从恢复副本撤销合并，原有两个人物和关系恢复。SQLite 完整性及外键检查通过。
+
 ## 验证了什么
 
 | 场景 | 检查 |
@@ -40,6 +47,7 @@ npm ci --ignore-scripts
 npm run check
 npm run build
 npm test
+npm --prefix services/baidu-oauth test
 python -m pip install -r requirements-dev.txt playwright
 python -m playwright install chromium
 python scripts/fetch_models.py
