@@ -112,6 +112,7 @@ export function graphExplorer(g:Graph,center:Person,layer:GraphLayer,editable:bo
           <div class="center-actions">
             ${center.count?`<button class="text-button" data-filter-person="${e(center.id)}">${e(t('查看相关时光'))}</button>`:
               `<small>${e(t('当前范围内没有影像'))}</small>`}
+            ${editable?`<button class="text-button" data-action="review-faces" data-owner="${e(center.id)}">${icon('check')}${e(t('核对人像'))}</button>`:''}
             ${editable&&canRecord?`<button class="text-button" data-relate="${e(center.id)}">${icon('plus')}${e(t('记录关系'))}</button>`:''}
           </div>
         </header>

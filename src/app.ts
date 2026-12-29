@@ -1,3 +1,4 @@
+import {openCorrections} from './correctionUI.js';
 import {backupCard,backupResult,createPanel,restoreEntry,type BackupCounts} from './backups.js';
 import {scanDetails,sourceRows,type ScanReport} from './imports.js';
 import {choosePeriod,companionsStrip,periodText,spanDates,timeChooser} from './period.js';
@@ -174,7 +175,10 @@ function peoplePage(){
   const center=g?.nodes.find(person=>person.id===graphFocus)??g?.nodes[0];
   const title=pageHeader(t('一路同行的人'),t('人物关系图谱'),
     e(t('{period} · 选择人物查看同框照片和手动记录的关系。',{period:yearLabel()})),
-    state.summary?.has_local_photos?`<button class="button primary" data-action="analyze-faces">${icon('people')}${e(t('归类本地人像'))}</button>`:'');
+    `<div class="people-commands">
+      ${state.summary?.people&&!isDemo&&!isDesktop?`<button class="text-button" data-action="correction-log">${icon('undo')}${e(t('纠错记录'))}</button>`:''}
+      ${state.summary?.has_local_photos?`<button class="button primary" data-action="analyze-faces">${icon('people')}${e(t('归类本地人像'))}</button>`:''}
+    </div>`);
   const period=state.summary?.assets?timeChooser(state,state.summary,true):'';
   if(!g||!center)return title+period+(state.summary?.people?
     empty(t('这一段时光没有人像记录'),t('请切换年份查看其他人物。')):
@@ -222,7 +226,7 @@ async function loadImage(target:Element){
   const face=target.getAttribute('data-face'),media=target.getAttribute('data-media');
   const remote=target.hasAttribute('data-remote-photo'),variant=target.getAttribute('data-variant')||'grid';
   const session=editorSession(state.status);
-  const key=(session??'')+':'+(face?'face:'+face:'media:'+media);
+  const key=(session??'')+':'+(face?'face:'+variant+':'+face:'media:'+media);
   const status=variant==='detail'?target.parentElement?.querySelector<HTMLElement>('[data-photo-status]'):null;
   const retry=variant==='detail'?target.parentElement?.querySelector<HTMLButtonElement>('[data-action="retry-remote-photo"]'):null;
   target.classList.remove('failed');target.classList.add('loading');
@@ -230,7 +234,7 @@ async function loadImage(target:Element){
   if(retry)retry.hidden=true;
   try{
     let url=remote?undefined:imageCache.get(key);
-    if(!url){const data=await rpc<{data:string|null}>('image',{...(face?{face_id:face}:{asset_id:media,variant}),...vaultScope()});
+    if(!url){const data=await rpc<{data:string|null}>('image',{...(face?{face_id:face,variant}:{asset_id:media,variant}),...vaultScope()});
       if(!data.data)throw new Error(remote?t('网盘暂未提供可用预览。'):t('暂时没有预览'));
       url=data.data;
       if(session!==editorSession(state.status))return;
@@ -489,11 +493,53 @@ function showAsset(id:string){
     loadMore:()=>updateTimeline(true)
   });
 }
-async function showPerson(id:string){const scope=vaultScope();const all=await rpc<Person[]>('people',scope);const p=all.find(x=>x.id===id);if(!p)return;const faceList=await rpc<{items:{id:string;asset_id:string;captured_at:string|null;title:string}[];total:number}>('person.faces',{person_id:id,...scope});
-  showModal(e(personName(p)),`<div class="person-header">${avatar(p,'large-avatar')}<div><p>${e(t("最早影像：{date}",{date:dateLabel(p.first_seen)}))}</p><p>${e(t("最近影像：{date}",{date:dateLabel(p.last_seen)}))}</p><small>${e(t("仅表示资料中的时间，不代表相识或关系结束。"))}</small></div></div><form class="person-form"><label>${e(t("你如何称呼这个人"))}<input name="name" maxlength="100" value="${e(p.name)}" placeholder="${e(t("名字或只有你知道的称呼"))}"></label><label>${e(t("关于这个人"))}<textarea name="description" rows="3" maxlength="5000">${e(p.description)}</textarea></label><button type="submit" class="button primary small">${e(t("保存名字与说明"))}</button></form><div class="person-tools"><button class="button secondary" data-graph-focus="${e(id)}">${e(t("人物关系图谱"))}</button><button class="button secondary" data-filter-person="${e(id)}">${e(t("查看相关时光"))}</button><button class="button secondary" data-relate="${e(id)}">${e(t("记录真实关系"))}</button></div>${all.length>1?`<div class="merge-row"><label>${e(t("其实是同一个人？"))}<select id="merge-target"><option value="">${e(t("选择另一个分组"))}</option>${all.filter(x=>x.id!==id).map(x=>`<option value="${e(x.id)}">${e(personName(x))} · ${x.count} ${e(t("张"))}</option>`).join('')}</select></label><button class="button secondary small" data-merge="${e(id)}">${e(t("合并到此人物"))}</button></div>`:''}<h3 class="face-heading">${e(t("归类到这里的人像"))} <small>${faceList.total} ${e(t("个 · 显示前 100 个"))}</small></h3><div class="face-review">${faceList.items.map(f=>`<div><button data-asset="${e(f.asset_id)}"><img data-face="${e(f.id)}" alt="${e(f.title)}"><small>${e(f.captured_at?.slice(0,4)||t("未知年份"))}</small></button><button class="text-button" data-split="${e(f.id)}">${e(t("不是此人 · 拆分"))}</button></div>`).join('')}</div>`,async data=>{await rpc('person.rename',{person_id:id,name:data.get('name'),description:data.get('description'),...scope});});
-  if(isDemo){
-    modal.querySelectorAll<HTMLInputElement>('.person-form input,.person-form textarea').forEach(el=>el.disabled=true);
-    modal.querySelectorAll('.person-form button,.person-tools [data-relate],.merge-row,.face-heading,.face-review').forEach(el=>el.remove());
+async function correctPeople(owner?:string,start?:'merge'|'history',scope=vaultScope()){
+  if(isDemo||isDesktop||closeEditor)return;
+  await openCorrections({modal,owner,scope,start,hydrate:hydrateImages,changed:async()=>{
+    imageCache.clear();
+    await refresh(true);
+  }});
+}
+
+async function showPerson(id:string){
+  const scope=vaultScope();
+  const all=await rpc<Person[]>('people',scope);
+  const p=all.find(x=>x.id===id);
+  if(!p)return;
+  let tools='';
+  if(isDesktop){
+    const faceList=await rpc<{items:{id:string;asset_id:string;captured_at:string|null;title:string}[];total:number}>('person.faces',{person_id:id,...scope});
+    tools=`${all.length>1?`<div class="merge-row"><label>${e(t("其实是同一个人？"))}<select id="merge-target"><option value="">${e(t("选择另一个分组"))}</option>${all.filter(x=>x.id!==id).map(x=>`<option value="${e(x.id)}">${e(personName(x))} · ${x.count} ${e(t("张"))}</option>`).join('')}</select></label><button class="button secondary small" data-merge="${e(id)}">${e(t("合并到此人物"))}</button></div>`:''}<h3 class="face-heading">${e(t("归类到这里的人像"))} <small>${faceList.total} ${e(t("个 · 显示前 100 个"))}</small></h3><div class="face-review">${faceList.items.map(f=>`<div><button data-asset="${e(f.asset_id)}"><img data-face="${e(f.id)}" alt="${e(f.title)}"><small>${e(f.captured_at?.slice(0,4)||t("未知年份"))}</small></button><button class="text-button" data-split="${e(f.id)}">${e(t("不是此人 · 拆分"))}</button></div>`).join('')}</div>`;
+  }else if(!isDemo){
+    tools=`<div class="profile-corrections">
+      <button class="button secondary" data-profile-review>${icon('check')}${e(t('核对人像'))}</button>
+      ${all.length>1?`<button class="text-button" data-profile-merge>${e(t('合并人物'))}${icon('arrow')}</button>`:''}
+    </div>`;
+  }
+  showModal(e(personName(p)),`<div class="person-header">${avatar(p,'large-avatar')}
+      <div><p>${e(t("最早影像：{date}",{date:dateLabel(p.first_seen)}))}</p>
+      <p>${e(t("最近影像：{date}",{date:dateLabel(p.last_seen)}))}</p>
+      <small>${e(t("仅表示资料中的时间，不代表相识或关系结束。"))}</small></div></div>
+    <form class="person-form">
+      <label>${e(t("你如何称呼这个人"))}<input name="name" maxlength="100" value="${e(p.name)}" placeholder="${e(t("名字或只有你知道的称呼"))}"></label>
+      <label>${e(t("关于这个人"))}<textarea name="description" rows="3" maxlength="5000">${e(p.description)}</textarea></label>
+      ${isDemo?'':`<button type="submit" class="button primary small">${e(t("保存名字与说明"))}</button>`}
+    </form><div class="person-tools">
+      <button class="button secondary" data-graph-focus="${e(id)}">${e(t("人物关系图谱"))}</button>
+      <button class="button secondary" data-filter-person="${e(id)}">${e(t("查看相关时光"))}</button>
+      ${isDemo?'':`<button class="button secondary" data-relate="${e(id)}">${e(t("记录真实关系"))}</button>`}
+    </div>${tools}`,async data=>{
+    await rpc('person.rename',{person_id:id,name:data.get('name'),description:data.get('description'),...scope});
+  });
+  const form=modal.querySelector<HTMLFormElement>('.person-form')!;
+  if(isDemo)form.querySelectorAll<HTMLInputElement>('input,textarea').forEach(el=>el.disabled=true);
+  for(const button of modal.querySelectorAll<HTMLButtonElement>('.profile-corrections button')){
+    button.onclick=()=>{
+      const data=new FormData(form);
+      if((data.get('name')!==p.name||data.get('description')!==p.description)
+        &&!window.confirm(t('当前称呼或说明尚未保存。要放弃这些修改并继续吗？')))return;
+      void correctPeople(id,button.hasAttribute('data-profile-merge')?'merge':undefined,scope).catch(error);
+    };
   }
 }
 async function relate(id:string,link?:Graph['relationships'][number]){
@@ -634,9 +680,11 @@ async function handleClick(target:HTMLElement){
     state.view='timeline';modal.close();await refresh();root.querySelector('main')?.scrollTo(0,0);return;
   }
   if(d.relate){await relate(d.relate);return;}
-  if(d.merge){const merge=modal.querySelector<HTMLSelectElement>('#merge-target')?.value;if(!merge){toast(t("请先选择要合并的分组。"));return;}if(!window.confirm(t("将两个分组合并到此人物，并保留关联故事。确认是同一个人吗？")))return;await rpc('person.merge',{keep:d.merge,merge,...vaultScope()});imageCache.clear();await refresh();await showPerson(d.merge);return;}
-  if(d.split){const name=window.prompt(t("将这个人像拆分为新人物。可填写名字，也可留空。"));if(name===null)return;const result=await rpc<{person_id:string}>('face.split',{face_id:d.split,name,...vaultScope()});await refresh();await showPerson(result.person_id);return;}
+  if(d.merge&&isDesktop){const merge=modal.querySelector<HTMLSelectElement>('#merge-target')?.value;if(!merge){toast(t("请先选择要合并的分组。"));return;}if(!window.confirm(t("将两个分组合并到此人物，并保留关联故事。确认是同一个人吗？")))return;await rpc('person.merge',{keep:d.merge,merge,...vaultScope()});imageCache.clear();await refresh();await showPerson(d.merge);return;}
+  if(d.split&&isDesktop){const name=window.prompt(t("将这个人像拆分为新人物。可填写名字，也可留空。"));if(name===null)return;const result=await rpc<{person_id:string}>('face.split',{face_id:d.split,name,...vaultScope()});await refresh();await showPerson(result.person_id);return;}
   switch(d.action){
+    case 'review-faces':await correctPeople(d.owner);break;
+    case 'correction-log':await correctPeople(undefined,'history');break;
     case 'pick-time':{
       if(!state.summary)return;
       const graph=state.view==='people';
