@@ -104,7 +104,7 @@ python scripts/check_web_layout.py
 
 真实模型测试缺少权重时会明确跳过；可用 `YOREVIA_REQUIRE_MODELS=1` 要求模型可运行。测试中的伪造向量仅用于验证聚类流程，不表示真人识别效果。
 
-阅读 [本地网页版指南](docs/LOCAL-WEB.md)、[路线与验收标准](docs/ROADMAP.md) 和 [贡献说明](CONTRIBUTING.md)。
+阅读 [本版验证记录](docs/WEB-VALIDATION-0.1.1.md)、[本地网页版指南](docs/LOCAL-WEB.md)、[路线与验收标准](docs/ROADMAP.md) 和 [贡献说明](CONTRIBUTING.md)。
 
 ## 许可证
 
