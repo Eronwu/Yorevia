@@ -74,7 +74,7 @@ export async function demoCall<T>(method:string,p:Record<string,unknown>):Promis
   const people=demoPeople.map(person=>({...person,...demoDates(records.filter(a=>a.people.includes(person)))}))
     .sort((a,b)=>b.count-a.count);
   const seen=people.filter(person=>person.count>0);
-  if(method==='status')result={version:'0.2.0-alpha.1',vault:demoSummary,models:{installed:false,missing:[],engine:'演示模式'},telemetry:false};
+  if(method==='status')result={version:'0.3.0-alpha.1',vault:demoSummary,models:{installed:false,missing:[],engine:'演示模式'},telemetry:false};
   else if(method==='summary')result=demoSummary;
   else if(method==='timeline')result=demoTimeline(records,p);
   else if(method==='people')result=seen;
