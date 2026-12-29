@@ -12,7 +12,7 @@ Local-first · Open source · Your memories, your files
 
 ![Yorevia 人生长廊 — 虚构示例](docs/screenshots/timeline-demo.png)
 
-> **0.2.0-alpha.1 默认使用本地网页版。** 不再构建或发布独立 macOS / Windows 安装包；既有原生源码与历史验证记录保留。
+> **0.3.0-alpha.1** 使用本地网页版。本版提供源码与预构建网页，macOS 和 Windows 仍需真机验收。
 
 ## 一个不要求你从空白页开始的人生档案
 
@@ -24,13 +24,15 @@ Local-first · Open source · Your memories, your files
 
 | 功能 | 当前范围 |
 |---|---|
-| 人生长廊 | 显示导入摘要，可组合年份、月份、资料类型、故事状态和关键词筛选，支持正序与倒序。未知日期单独显示 |
+| [时光选择](docs/screenshots/period-demo.png) | 选择起止年份或精确日期，预览资料和同行者数量。应用后按时段、月份、类型、故事状态与关键词显示对应人物，可搜索完整名单 |
+| [大批量导入](docs/screenshots/import-demo.png) | 分批保存进度，刷新可接回正在运行的任务。中断后可增量重扫，报告区分未改动文件、内容重复、云端占位文件及异常 |
 | [照片浏览](docs/screenshots/viewer-demo.png) | 在筛选结果中连续翻页，支持方向键、滑动、缩略条、缩放、拖动与日期修正 |
 | 原件只读 | 本地文件夹；不改写、搬迁或删除原件。百度网盘支持选目录递归索引照片、按需读取预览，不批量下载原片 |
 | 稳定关联 | 完整 SHA-256 内容标识；重复文件不重复建档，改名/移动后重新扫描可重连 |
 | 时间来源 | EXIF 原始拍摄时间优先；文件名日期明确标记为推测；不把文件修改时间当成事件日期 |
-| 同行的人 | YuNet + SFace 本地检测/特征/保守归类，命名、合并、单张人像拆分 |
-| [人物图谱](docs/screenshots/people-demo.png) | 切换中心人物和年份。可查看两人同框照片，编辑或移除手动关系。图中显示最多 8 位相关人物，列表包含其余记录 |
+| [人像核对](docs/screenshots/review-demo.png) | 本地 YuNet + SFace 归类后，按页确认、移动、拆分、忽略或恢复人像。合并前预览影响，最近 20 次纠错可在没有后续冲突时撤销 |
+| [备份与恢复](docs/screenshots/backup-demo.png) | 保存资料库、草稿、人物关系、人像数据及预览图，可选包含已连接的本地原件。校验通过后恢复到独立目录 |
+| [人物图谱](docs/screenshots/people-demo.png) | 切换中心人物和时间段。可查看两人同框照片，编辑或移除手动关系。图中显示最多 8 位相关人物，列表包含其余记录 |
 | [故事手记](docs/screenshots/editor-demo.png) | 关联多份资料和人物，预览、计数、自动存草稿，重启后继续编辑。可按年份、标题、正文和人物查找已保存的故事 |
 | 导出 | ZIP 内含 Markdown、JSON、缩略图和可离线阅读/打印的 HTML 故事册 |
 | 隐私控制 | 不上传、不遥测、不自动下载模型；人像分析需确认；可以删除人脸特征和头像缓存 |
@@ -69,7 +71,7 @@ python scripts/launch_local_web.py
 
 ### 从旧版本升级
 
-先保存手头的内容，停止旧版后台服务，备份整个资料库和原件。只关浏览器标签页，服务仍会运行。用同一版本的网页文件和 Python 引擎重新启动。首次打开旧库时，程序自动添加草稿表。草稿不随故事导出。详见[试用说明](docs/本地网页版-试用说明.md)。
+先保存手头的内容，停止旧版后台服务，备份整个资料库和原件。只关浏览器标签页，服务仍会运行。用同一版本的网页文件和 Python 引擎重新启动。首次打开旧库时，程序自动补齐草稿、扫描报告、断开来源、纠错记录表和查询索引。草稿不随故事导出。详见[试用说明](docs/本地网页版-试用说明.md)。
 
 ### 开启真实本地人像分析
 
@@ -87,9 +89,9 @@ python scripts/fetch_models.py
 
 全部属于你。原件留在来源目录。你选定位置下的 `YoreviaVault/` 保存数据库、缩略图、人脸特征和故事。**它目前不是加密数据库**：能访问你的系统账户或磁盘的人可能读取这些内容。本地优先不等于绝对安全。
 
-**不要把正在使用的 SQLite 资料库放到 NAS 或同步盘中由多台设备同时打开。** 原始资料可以位于可访问的文件夹；活动资料库应位于本机磁盘。关闭应用后再完整备份，或导出便携快照。不要仅复制仍在写入的 `vault.sqlite`。
+**不要把正在使用的 SQLite 资料库放到 NAS 或同步盘中由多台设备同时打开。** 原始资料可以位于可访问的文件夹；活动资料库应位于本机磁盘。可在「资料与隐私」中创建备份，或先停止服务再手工复制全库。不要仅复制仍在写入的 `vault.sqlite`。
 
-当前 SQLite 是权威数据源，Markdown/JSON 是导出快照，不是双向同步数据库。导出包不含原片和人脸向量，但含私人故事、人物称呼和缩略图，仍须谨慎分享。详细边界见 [隐私与安全](SECURITY.md)。
+备份未加密，默认保存资料库，**本地原件需要主动勾选**。离线文件和网盘原件需另行保管。恢复后，只有随备份还原的原件可直接访问，其他来源需重新授权。导出包不含原片和人脸向量，但含私人故事、人物称呼和缩略图，仍须谨慎分享。详细边界见 [隐私与安全](SECURITY.md)。
 
 ## 验证与贡献
 
@@ -101,12 +103,15 @@ python -m pytest -q
 python scripts/check_local_web_browser.py
 python scripts/check_story_browser.py
 python scripts/check_experience_browser.py
+python scripts/check_import_browser.py
+python scripts/check_corrections_browser.py
+python scripts/check_recovery_browser.py
 python scripts/check_web_layout.py
 ```
 
 真实模型测试缺少权重时会明确跳过；可用 `YOREVIA_REQUIRE_MODELS=1` 要求模型可运行。测试中的伪造向量仅用于验证聚类流程，不表示真人识别效果。
 
-阅读 [本版验证记录](docs/WEB-VALIDATION-0.2.0.md)、[本地网页版指南](docs/LOCAL-WEB.md)、[路线与验收标准](docs/ROADMAP.md) 和 [贡献说明](CONTRIBUTING.md)。
+阅读 [本版验证记录](docs/WEB-VALIDATION-0.3.0.md)、[本地网页版指南](docs/LOCAL-WEB.md)、[路线与验收标准](docs/ROADMAP.md) 和 [贡献说明](CONTRIBUTING.md)。
 
 ## 许可证
 

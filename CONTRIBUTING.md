@@ -15,7 +15,7 @@ python -m pytest -q
 
 浏览器 smoke 额外需要 Playwright 和 Chromium；用 `python scripts/check_local_web_browser.py` 连接真实 Python 本地服务，目录选择与测试素材均为模拟，不代表系统原生选择器验收。模型 smoke 需要校验通过的模型文件。不能因缺少模型而把 skip 写成 pass。
 
-改动时间轴、照片、人物或故事时，运行 `python scripts/check_experience_browser.py`。其他脚本、合成数据规模和本轮环境见[网页版验收记录](docs/WEB-VALIDATION-0.2.0.md)。
+改动时间轴、照片、人物或故事时，运行 `python scripts/check_experience_browser.py`。涉及导入、备份或人物纠错时，分别运行 `python scripts/check_import_browser.py`、`python scripts/check_recovery_browser.py` 和 `python scripts/check_corrections_browser.py`。其他脚本、合成数据规模和本轮环境见[网页版验收记录](docs/WEB-VALIDATION-0.3.0.md)。
 
 ## 提交约定
 
@@ -25,6 +25,7 @@ python -m pytest -q
 - UI 读取的路径不得直接绕过原生目录授权。避免开放通用 shell / 任意文件读取接口。
 - 不把同框次数解释为关系亲疏，不把缺少照片解释为关系结束。
 - 模型变化记录上游来源、固定校验值、许可、实际效果与回滚方案。
+- 备份文件夹、恢复副本、临时复制目录及其校验清单都属于私人资料。使用合成数据测试，禁止提交这些目录。
 - 小步提交，关联可复现问题；不要为赶进度关闭测试或伪造跨平台验收状态。
 
 当前前端为严格 TypeScript + DOM/SVG。可讨论 React/D3 迁移，但避免同时重写持久化层和 UI。

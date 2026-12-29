@@ -1,4 +1,4 @@
-> 这是原始 Alpha 的历史记录。当前验证见 [0.2.0 本地网页版](WEB-VALIDATION-0.2.0.md)。
+> 这是原始 Alpha 的历史记录。当前验证见 [0.3.0 本地网页版](WEB-VALIDATION-0.3.0.md)。
 
 # V0.1 Alpha 本次验证记录
 

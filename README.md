@@ -14,17 +14,18 @@ English · [简体中文](README.zh-CN.md)
 
 Choose a folder of photos, videos, or text files and build a life timeline without moving your originals or starting from a blank journal. See who appears together in your photos, name people yourself, and add a story when a memory comes back. Yorevia won’t infer real relationships or decide that someone has left your life.
 
-- **Timeline** — Filter the entire vault by year, month, media type, story status or text. Choose newest or oldest first. Undated items stay together at the end.
-- **[Photo viewer](docs/screenshots/viewer-demo.png)** — Follow the filtered list with arrow keys, swipe or the filmstrip. Zoom and pan, correct a date or start a story from the current item.
-- **[People](docs/screenshots/people-demo.png)** — Choose a person, switch between shared photos and recorded relationships, and open the exact photos two people share. Local face grouping requires opt-in.
-- **[Story editor](docs/screenshots/editor-demo.png)** — Attach multiple memories and people, preview the story and resume local drafts. Search saved stories by title, text or person.
-- **Portable copies** — Export Markdown, JSON, thumbnails and an offline HTML storybook. Drafts stay in the active vault.
+- **[Time range](docs/screenshots/period-demo.png)** — Pick two years or enter exact dates. The timeline shows the people who appear in matching photos. Search across all companions, including those beyond the first eight.
+- **[Imports](docs/screenshots/import-demo.png)** — Scan folders in batches. Reopen a running job, resume after cancellation, or recheck every file. Inspect duplicates, placeholders and failures in the import report.
+- **[Photo viewer](docs/screenshots/viewer-demo.png)** — Follow the filtered list with arrow keys, swipe or the filmstrip. Zoom and pan, correct a date or start a story.
+- **[People](docs/screenshots/people-demo.png)** — Explore shared photos and recorded relationships. Opt into local face grouping, [review faces](docs/screenshots/review-demo.png) in batches and check the impact of a merge. Up to 20 recent corrections can be undone when the affected records remain unchanged.
+- **[Stories](docs/screenshots/editor-demo.png)** — Attach multiple memories and people, preview the story and resume local drafts. Export Markdown, JSON, thumbnails and an offline HTML storybook.
+- **[Backup and recovery](docs/screenshots/backup-demo.png)** — Take a local snapshot while the vault is open, optionally with available local originals. Verify the backup and restore to a fresh folder, even on a fresh profile.
 
-The [0.2 Web validation report](docs/WEB-VALIDATION-0.2.0.md) records the test environment, synthetic benchmarks and remaining device checks.
+The [0.3 Web validation report](docs/WEB-VALIDATION-0.3.0.md) records the test environment, synthetic benchmarks and remaining device checks.
 
 ## Run Yorevia in your browser
 
-Yorevia is a **local web app**, not a website hosting your data. A small Python service runs on your computer at `http://127.0.0.1:4173`. Open that address in your browser, choose a local vault once, and Yorevia reopens it when the service restarts. Do not expose or port-forward the listener.
+Yorevia is a **local web app**. Your files stay on the computer running it. A small Python service runs on your computer at `http://127.0.0.1:4173`. Open that address in your browser, choose a local vault once, and Yorevia reopens it when the service restarts. Do not expose or port-forward the listener.
 
 With Python 3.12 and Node.js 22 installed:
 
@@ -42,9 +43,9 @@ On Linux, the [local Web guide](docs/LOCAL-WEB.md) explains how to add a clickab
 
 Optional **Baidu Netdisk** indexes supported cloud photos recursively under a selected folder and fetches previews only as needed, without bulk-downloading originals. This preview does not persist your Baidu sign-in. Real provider acceptance is separate from simulated test results.
 
-## Updating to 0.2.0-alpha.1
+## Updating to 0.3.0-alpha.1
 
-Save your work, stop the previous local service and back up the closed vault before updating. Closing a tab leaves the service running. Load the matching frontend and engine together, then restart the service. Opening a v1 vault adds query indexes and any missing draft tables. The [Web guide](docs/LOCAL-WEB.md) covers first use, recovery and what happens if two tabs edit the same story.
+Save your work, stop the previous local service and back up the closed vault before updating. Closing a tab leaves the service running. Load the matching frontend and engine together, then restart the service. Opening a v1 vault adds the missing tables for import reports, disconnected sources, drafts and correction history, plus query indexes. Keep the old copy until you have checked the upgrade. The [Web guide](docs/LOCAL-WEB.md) covers first use, recovery and what happens if two tabs edit the same story.
 
 ## Develop
 
@@ -61,8 +62,8 @@ The [architecture notes](docs/ARCHITECTURE.md) describe the TypeScript browser U
 
 ## Ownership and limitations
 
-The local SQLite database is authoritative; portable exports are readable snapshots, not restorable full backups. Keep active vaults on a local disk and back up only after closing the application. The vault is **not encrypted**. All source media, names, face vectors and written stories remain sensitive. A missing person in later photos is not evidence that a relationship ended.
+The active vault and backups are **unencrypted**. Protect the storage device and keep active vaults on a local disk. Use the in-app backup tool to capture a running vault, including saved drafts and face data. Local originals are opt-in. Offline files and cloud originals need their own backups. Restoring a vault-only backup requires reconnecting the source folders before accessing originals. The storybook ZIP is for reading and sharing. It omits drafts, originals and face vectors.
 
 The supplied single-file visual demo uses fictional data and original illustrations. It cannot import files or use the local service.
 
-Source licence: Apache-2.0. Third-party model/runtime/codec licences are separate; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Source is licensed under Apache-2.0. For model, runtime and codec licences, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
