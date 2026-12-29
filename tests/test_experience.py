@@ -236,3 +236,23 @@ def test_graph_links_intersect_exact_days_independently_of_sightings(library):
         assert [edge['b'] for edge in graph['edges']]==(['c'] if date.endswith('04-01') else [])
     assert not library.graph(start_date='2021-04-02',end_date='2022-04-02')['relationships']
     assert not library.people(start_date='2021-03-01',end_date='2021-03-31')
+
+
+def test_full_companion_directory_is_paginated_inside_filters(library):
+    with library.db() as db:
+        for i in range(29):
+            db.execute("INSERT INTO people(id,name,created_at) VALUES(?,?,'')",
+                       (f'u{i:02}',f'Player {i:02}'))
+            db.execute("""INSERT INTO faces(id,asset_id,person_id,box,embedding,thumb,confidence)
+                          VALUES(?,'p07',?,'',X'00','',0.7)""",(f'f{i}',f'u{i:02}'))
+    scope={'query':'Lake 7','month':'2021-04','include_companions':True}
+    strip=library.timeline(**scope)
+    assert strip['total']==1 and len(strip['companions'])==8 and strip['companion_count']==29
+    first=library.timeline(**scope,companion_limit=18)
+    rest=library.timeline(**scope,companion_limit=18,companion_offset=18)
+    assert [p['id'] for p in first['companions']+rest['companions']]==[f'u{i:02}' for i in range(29)]
+    hit=library.timeline(**scope,companion_query='plaYer 26')
+    assert hit['companion_count']==1 and hit['companions'][0]['face_id']=='f26'
+    assert library.timeline(**scope,companion_query='%')['companion_count']==0
+    assert library.timeline(**scope,stories='linked')['companion_count']==0
+    assert library.timeline(**scope,person_id='a')['companion_count']==0

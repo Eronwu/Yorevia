@@ -30,6 +30,13 @@
 .period-people .person-mini span strong {white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:13px;font-weight:500;color:#314839}
 .period-people .person-mini span small {font:11px var(--sans);color:#68775f;margin:0}
 .period-people .hint {margin:8px 0 5px}
+.period-links {display:flex;align-items:center;flex-wrap:wrap;gap:0 16px}
+.period-directory .period-head h2 {font-size:23px;margin:6px 0 0}
+.period-directory .search {margin:18px 0 0;border:1px solid var(--line);padding:6px 12px;border-radius:8px}
+.period-directory .search input {min-width:0;width:100%;font-size:14px}
+.period-directory [role=status] {font-size:13px;color:#54634e;margin:12px 0}
+.period-directory .review-pagination {display:flex;justify-content:center;align-items:center;gap:18px;margin-top:18px;font-size:13px}
+.period-directory .review-targets {grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));overflow-wrap:anywhere}
 .time-block .people-invitation {margin:0;border:0;border-top:1px solid #d8dfd2;border-radius:0}
 #modal:has(.period-panel) {width:min(680px,94vw);padding:0;max-height:94dvh;border-radius:16px;background:#fcfbf6}
 .period-panel {padding:clamp(18px,4vw,32px);min-width:0}

@@ -1,5 +1,6 @@
 // Local, app-owned interface strings only. Never apply to user-authored content.
 export const english:Record<string,string>={
+  "查看全部 {count} 人": "View all {count} people",
   "「{name}」上次已检查 {count} 份，已收录的资料会保留。": "“{name}” · {count} checked on the last scan. Indexed items are safe.",
   "重新校验全部": "Restart full check",
   "{count} 张人像": "Faces · {count}",

@@ -1,7 +1,7 @@
 import {openCorrections} from './correctionUI.js';
 import {backupCard,backupResult,createPanel,restoreEntry,type BackupCounts} from './backups.js';
 import {resumeNotice,scanDetails,sourceRows,type ScanReport} from './imports.js';
-import {choosePeriod,companionsStrip,periodText,spanDates,timeChooser} from './period.js';
+import {allCompanions,choosePeriod,companionsStrip,periodText,spanDates,timeChooser} from './period.js';
 import {storyIndex,storyPeriods,storyResults} from './storyIndex.js';
 import {graphExplorer,type GraphLayer} from './graph.js';
 import {openViewer} from './viewer.js';
@@ -680,7 +680,9 @@ async function handleClick(target:HTMLElement){
   if(d.writeFor){await writeStory([d.writeFor]);return;}
   if(d.filterPerson){
     const {year,start,end,month}=state;
-    resetFilters();Object.assign(state,{year,start,end,month});state.person=d.filterPerson;state.companion=d.companion??null;
+    clearTimeout(searchTimer);
+    if(state.view!=='timeline'){resetFilters();Object.assign(state,{year,start,end,month});}
+    state.person=d.filterPerson;state.companion=d.companion??null;
     state.view='timeline';modal.close();await refresh();root.querySelector('main')?.scrollTo(0,0);return;
   }
   if(d.relate){await relate(d.relate);return;}
@@ -689,6 +691,7 @@ async function handleClick(target:HTMLElement){
   switch(d.action){
     case 'review-faces':await correctPeople(d.owner);break;
     case 'correction-log':await correctPeople(undefined,'history');break;
+    case 'all-companions':allCompanions(modal,state,vaultScope(),hydrateImages);break;
     case 'pick-time':{
       if(!state.summary)return;
       const graph=state.view==='people';

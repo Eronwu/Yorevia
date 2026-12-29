@@ -67,10 +67,12 @@ function demoTimeline(records:typeof demoAssets,p:Record<string,unknown>):Timeli
     return !p.month||p.month==='all'||key===p.month;
   });
   const offset=Number(p.offset??0),limit=Number(p.limit??60);
+  const name=String(p.companion_query??'').trim().toLocaleLowerCase();
   const companions=demoPeople.map(person=>({...person,count:matches.filter(a=>a.people.includes(person)).length}))
-    .filter(p=>p.count).sort((a,b)=>b.count-a.count);
+    .filter(p=>p.count&&p.name.toLocaleLowerCase().includes(name)).sort((a,b)=>b.count-a.count);
+  const skip=Number(p.companion_offset??0),take=Number(p.companion_limit??8);
   return {items:matches.slice(offset,offset+limit),offset,limit,total:matches.length,
-    ...(p.include_companions?{companions,companion_count:companions.length,
+    ...(p.include_companions?{companions:companions.slice(skip,skip+take),companion_count:companions.length,
       selected_people:demoPeople.filter(person=>[p.person_id,p.with_person_id].includes(person.id))}:{}),
     months:[...totals].map(([month,count])=>({month,count}))};
 }

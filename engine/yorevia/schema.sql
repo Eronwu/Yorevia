@@ -82,4 +82,7 @@ CREATE INDEX IF NOT EXISTS ix_story_assets_asset ON story_assets(asset_id);
 CREATE INDEX IF NOT EXISTS ix_assets_id_date ON assets(id,captured_at);
 CREATE INDEX IF NOT EXISTS ix_faces_active_asset ON faces(asset_id,person_id) WHERE ignored=0;
 CREATE INDEX IF NOT EXISTS ix_faces_active_person ON faces(person_id,confidence DESC,id) WHERE ignored=0;
+-- Date ranges and the all-time companion list do not need full assets or embeddings.
+CREATE INDEX IF NOT EXISTS ix_assets_period ON assets(captured_at,id);
+CREATE INDEX IF NOT EXISTS ix_faces_companions ON faces(person_id,asset_id,id) WHERE ignored=0;
 PRAGMA user_version=1;

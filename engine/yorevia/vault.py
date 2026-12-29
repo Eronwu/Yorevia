@@ -173,7 +173,8 @@ class Vault:
         elif year and year != 'all':
             if len(str(year)) != 4 or not str(year).isdigit():
                 raise ValueError('无效年份')
-            terms.append(f'substr({alias}.captured_at,1,4)=?'); params.append(str(year))
+            terms.append(f'{alias}.captured_at>=? AND {alias}.captured_at<?')
+            params.extend((f'{year}-01-01', f'{year}-12-31Z'))
         # A timeline day is a calendar date, including the last day's EXIF times.
         start, end = filters.get('start_date'), filters.get('end_date')
         if start is not None or end is not None:
@@ -258,8 +259,8 @@ class Vault:
                     where += ' AND a.captured_at IS NULL'
                 else:
                     checked_date(f'{month}-01')
-                    where += ' AND substr(a.captured_at,1,7)=?'
-                    params.append(month)
+                    where += ' AND a.captured_at>=? AND a.captured_at<?'
+                    params.extend((f'{month}-01',f'{month}-31Z'))
             if include_months:
                 total = sum(m['count'] for m in months if not month or month in ('all', m['month']))
             else:
@@ -280,13 +281,20 @@ class Vault:
                 companions = []
                 companion_count = 0
                 if total and db.execute('SELECT 1 FROM faces WHERE ignored=0 LIMIT 1').fetchone():
+                    # An unfiltered list can use the person/asset covering index.
+                    # In a range, traverse matching assets first, leaving embeddings untouched.
+                    source = ('faces f' if where=='1=1' else
+                              'assets a CROSS JOIN faces f INDEXED BY ix_faces_active_asset ON f.asset_id=a.id')
+                    take=min(100,max(1,int(filters.get('companion_limit',8))))
+                    skip=max(0,int(filters.get('companion_offset',0)))
+                    name=str(filters.get('companion_query','')).strip()[:100]
                     for r in db.execute(f'''WITH hits AS (
-                        SELECT f.person_id,count(DISTINCT a.id) AS n,min(f.id) AS face_id
-                        FROM assets a CROSS JOIN faces f ON f.asset_id=a.id
-                        WHERE f.ignored=0 AND {where} GROUP BY f.person_id)
-                        SELECT p.id,p.name,h.n AS count,h.face_id,count(*) OVER() AS total
-                        FROM hits h JOIN people p ON p.id=h.person_id
-                        ORDER BY h.n DESC,p.created_at,p.id LIMIT 8''', params):
+                        SELECT f.person_id,count(DISTINCT f.asset_id) AS n,min(f.rowid) AS crop
+                        FROM {source} WHERE f.ignored=0 AND {where} GROUP BY f.person_id)
+                        SELECT p.id,p.name,h.n AS count,picture.id AS face_id,count(*) OVER() AS total
+                        FROM hits h JOIN people p ON p.id=h.person_id JOIN faces picture ON picture.rowid=h.crop
+                        WHERE instr(lower(coalesce(nullif(p.name,''),substr(p.id,1,4))),lower(?))>0
+                        ORDER BY h.n DESC,p.created_at,p.id LIMIT ? OFFSET ?''', [*params,name,take,skip]):
                         row = dict(r)
                         companion_count = row.pop('total')
                         companions.append(row)
@@ -374,13 +382,16 @@ class Vault:
         # Traverse the compact asset index once, rather than fetching each
         # asset (and its note body) once per face. Preserve people without
         # sightings outside a year-specific view, including after erasure.
+        # For all time, seek the face index in asset-ID order. Date order
+        # causes one random lookup per asset across the entire collection.
+        index = 'INDEXED BY ix_assets_id_date' if where=='1=1' else ''
         rows = db.execute(f'''SELECT p.id,p.name,p.description,
            coalesce(s.count,0) AS count,s.first_seen,s.last_seen,
            (SELECT f2.id FROM faces f2 WHERE f2.person_id=p.id AND f2.ignored=0 ORDER BY f2.confidence DESC LIMIT 1) AS face_id
            FROM people p LEFT JOIN (
                SELECT f.person_id,count(DISTINCT a.id) AS count,
                       min(a.captured_at) AS first_seen,max(a.captured_at) AS last_seen
-               FROM assets a CROSS JOIN faces f ON a.id=f.asset_id
+               FROM assets a {index} CROSS JOIN faces f INDEXED BY ix_faces_active_asset ON a.id=f.asset_id
                WHERE f.ignored=0 AND {where} GROUP BY f.person_id
            ) s ON s.person_id=p.id
            {'WHERE s.count>0' if only_seen else ''} ORDER BY count DESC,p.created_at,p.id''', params).fetchall()

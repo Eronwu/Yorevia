@@ -72,14 +72,73 @@ export function companionsStrip(summary:Summary,page:Timeline,demo:boolean){
   return `<section class="period-people" aria-label="${e(t('这一段时光的同行者'))}">
     <div class="strip-heading">
       <strong>${e(t('这一段时光的同行者'))}<small aria-live="polite">${count}</small></strong>
-      <button class="text-button" data-view="people">${e(t('展开人物图谱'))} ${icon('arrow')}</button>
+      <div class="period-links">
+        ${count>companions.length?`<button class="text-button" data-action="all-companions" aria-haspopup="dialog">${e(t('查看全部 {count} 人',{count}))}</button>`:''}
+        <button class="text-button" data-view="people">${e(t('展开人物图谱'))} ${icon('arrow')}</button>
+      </div>
     </div>
     ${count?`<div class="avatar-row">${companions.map(p=>`<button class="person-mini" data-person="${e(p.id)}">
         ${avatar(p)}<span><strong>${e(personName(p))}</strong><small>${e(t('{count} 份影像',{count:p.count}))}</small></span>
       </button>`).join('')}
-      ${count>companions.length?`<button class="text-button" data-view="people">${e(t('还有 {count} 人',{count:count-companions.length}))}</button>`:''}
     </div>`:`<p class="hint">${e(t('这些资料中还没有已归类的人像。'))}</p>`}
   </section>`;
+}
+
+export function allCompanions(modal:HTMLDialogElement,current:TimelineFilters,scope:{vault_session?:string},
+    hydrate:()=>Promise<void>){
+  // Keep the exact month, story, person and text filters behind the visible count.
+  const params={...timelineParams(current),...scope,limit:1,include_excerpt:false,include_months:false};
+  const limit=18;
+  modal.innerHTML=`<section class="period-directory">
+    <div class="period-head">
+      <div><span class="eyebrow">${e(periodText(current))}</span><h2 id="modal-title">${e(t('这一段时光的同行者'))}</h2></div>
+      <button data-action="close-modal" aria-label="${e(t('关闭'))}">${icon('close')}</button>
+    </div>
+    <label class="search">${icon('search')}<input type="search" maxlength="100" autocomplete="off"
+      placeholder="${e(t('查找人物'))}" aria-label="${e(t('查找人物'))}"></label>
+    <p role="status"></p><div class="directory-results"></div>
+  </section>`;
+  const search=modal.querySelector<HTMLInputElement>('input')!;
+  const status=modal.querySelector<HTMLElement>('[role=status]')!;
+  const results=modal.querySelector<HTMLElement>('.directory-results')!;
+  let revision=0,timer:ReturnType<typeof setTimeout>;
+  async function load(offset:number,serial=++revision){
+    status.textContent=t('正在统计…');
+    try{
+      const page=await rpc<Timeline>('timeline',{...params,companion_limit:limit,
+        companion_offset:offset,companion_query:search.value.trim()});
+      if(!modal.open||!results.isConnected||serial!==revision)return;
+      const list=page.companions??[],count=page.companion_count??0;
+      if(!list.length&&offset){await load(0);return;}
+      status.textContent=count?t('{total} 份资料 · {count} 位同行者',{total:page.total,count}):t('未找到人物');
+      results.innerHTML=`<div class="review-targets">${list.map(person=>`<button data-person="${e(person.id)}">
+        ${avatar(person)}<span>${e(personName(person))}<small>${e(t('{count} 份影像',{count:person.count}))}</small></span>
+        ${icon('arrow')}</button>`).join('')}</div>
+        ${count>limit?`<div class="review-pagination">
+          <button class="button secondary" data-step="-1" ${offset?'':'disabled'}>${e(t('上一页'))}</button>
+          <span>${Math.floor(offset/limit)+1} / ${Math.ceil(count/limit)}</span>
+          <button class="button secondary" data-step="1" ${offset+limit<count?'':'disabled'}>${e(t('下一页'))}</button>
+        </div>`:''}`;
+      for(const button of results.querySelectorAll<HTMLButtonElement>('[data-step]')){
+        button.onclick=()=>{search.focus({preventScroll:true});void load(offset+Number(button.dataset.step)*limit);};
+      }
+      modal.scrollTop=0;
+      void hydrate();
+    }catch(err){
+      if(serial===revision){status.textContent=translateError(err);results.replaceChildren();}
+    }
+  }
+  search.oninput=()=>{
+    const serial=++revision;
+    clearTimeout(timer);
+    results.replaceChildren();
+    status.textContent=t('正在统计…');
+    timer=setTimeout(()=>void load(0,serial),200);
+  };
+  modal.addEventListener('close',()=>{revision++;clearTimeout(timer);},{once:true});
+  modal.showModal();
+  search.focus();
+  void load(0);
 }
 
 export function choosePeriod(modal:HTMLDialogElement,summary:Summary,current:TimelineFilters,

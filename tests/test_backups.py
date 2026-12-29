@@ -212,3 +212,19 @@ def test_failed_backup_cannot_be_used_as_a_grant(source,tmp_path):
         with pytest.raises(ValueError,match='切换'):
             svc.call('backup.start',{'destination':str(tmp_path)})
         assert svc.call('backup.info',{'vault_session':svc.vault_session})['drafts']==1
+
+
+def test_restore_early_web_snapshot_without_optional_indexes_or_journal(source,tmp_path):
+    v,_,_,_,asset=source
+    with v.db() as db:
+        db.execute('DROP INDEX ix_assets_period')
+        db.execute('DROP INDEX ix_faces_companions')
+        db.execute('DROP TABLE correction_history')
+    old=create(v,tmp_path,False)
+    with closing(recover(old,tmp_path)) as restored:
+        assert restored.correction_history()==[]
+        assert restored.stories()[0]['asset_ids']==[asset]
+        assert restored.timeline(include_companions=True)['companion_count']==1
+        with restored.db() as db:
+            indexes=[r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='index'")]
+            assert {'ix_assets_period','ix_faces_companions'}.issubset(indexes)

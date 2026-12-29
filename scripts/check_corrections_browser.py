@@ -192,6 +192,39 @@ def journey(browser,base,screenshots,errors):
         assert set(v.stories()[0]['person_ids'])=={'a','b'}
         assert v.get_draft(v.list_drafts()[0]['draft_id'])['person_ids']==['b']
         assert len(v.graph()['relationships'])==2
+        # A class picture with more people than the first strip or directory page.
+        with v.db() as db:
+            asset=db.execute("SELECT id FROM assets WHERE title='20210403_Lake-00'").fetchone()[0]
+            for i in range(20):
+                db.execute("INSERT INTO people(id,name,created_at) VALUES(?,?,'')",(f'p{i}',f'同学 {i:02}'))
+                db.execute("INSERT INTO faces VALUES(?,?,?,'[]',X'00','a.jpg',1,0,0)",(f'f{i}',asset,f'p{i}'))
+    with web_process(base/'profile') as url:
+        page=new_page()
+        page.goto(url)
+        page.select_option('#filter-month','2021-04')
+        page.locator('#search').fill('Lake-00')
+        expect(page.locator('.memory-card')).to_have_count(1)
+        page.locator('[data-action=all-companions]').click()
+        modal=page.locator('#modal')
+        expect(modal.locator('[data-person]')).to_have_count(18)
+        expect(modal.locator('[role=status]')).to_contain_text('1 份资料 · 22 位同行者')
+        for width in [1420,390,320,820]:
+            page.set_viewport_size({'width':width,'height':940})
+            assert modal.evaluate('m=>m.scrollWidth<=m.clientWidth+1')
+        page.set_viewport_size({'width':1420,'height':940})
+        modal.locator('[data-step="1"]').click()
+        expect(modal.locator('[data-person]')).to_have_count(4)
+        modal.locator('input').fill('陈知夏')
+        expect(modal.locator('[role=status]')).to_contain_text('未找到人物')
+        modal.locator('input').fill('同学 14')
+        expect(modal.locator('[data-person]')).to_have_count(1)
+        modal.locator('[data-person=p14]').click()
+        modal.locator('[data-filter-person=p14]').click()
+        expect(modal).to_be_hidden()
+        expect(page.locator('#filter-month')).to_have_value('2021-04')
+        expect(page.locator('#search')).to_have_value('Lake-00')
+        expect(page.locator('.filter-caption .chip')).to_contain_text('同学 14')
+        page.close()
 
 
 def main():

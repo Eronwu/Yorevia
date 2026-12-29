@@ -36,7 +36,9 @@ def seed(vault: Vault, size: int):
 def run(vault: Vault, size: int):
     seed(vault, size)
     queries = [
-        ('First page', vault.timeline, {'include_months': True}),
+        ('First page', vault.timeline, {'include_months': True, 'include_companions': True}),
+        ('Date selection', vault.timeline, {'include_companions': True, 'limit': 1,
+                                           'start_date':'2016-06-01','end_date':'2018-12-31'}),
         ('With stories', vault.timeline, {'include_months': True, 'stories': 'linked'}),
         ('Pair', vault.timeline, {'include_months': True, 'person_id': 'p1', 'with_person_id': 'p2'}),
         ('Text', vault.timeline, {'include_months': True, 'query': 'Test 11'}),
@@ -54,6 +56,10 @@ def run(vault: Vault, size: int):
             times.append(1000 * (perf_counter() - start))
         if label == 'Pair':
             assert result['total'] == size // 100
+        if label == 'First page':
+            assert result['companion_count']==100 and len(result['companions'])==8
+        if label == 'Date selection':
+            assert result['total']>0 and result['companion_count']>0
         if label == 'Focused graph':
             assert len(result['nodes']) == 100 and len(result['edges']) == 1
         print(f'{label:16} {median(times):8.2f} ms')

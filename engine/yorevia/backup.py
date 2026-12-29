@@ -102,6 +102,9 @@ def _validate(db, cancelled):
         # Early 0.3 snapshots predate the additive correction journal.
         if not db.execute("SELECT 1 FROM sqlite_master WHERE name='correction_history'").fetchone():
             template.execute('DROP TABLE correction_history')
+        for name in ('ix_assets_period','ix_faces_companions'):
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE name=?",(name,)).fetchone():
+                template.execute(f'DROP INDEX {name}')
         if db.execute('PRAGMA user_version').fetchone()[0]!=1 or _schema(db)!=_schema(template):
             raise ValueError('此备份的数据结构不受当前版本支持。')
     db.set_progress_handler(lambda: int(cancelled()), 10000)
