@@ -215,6 +215,7 @@ export function openViewer({modal,id,scope,timeline,hydrate,loadMore,dateChanged
       if(!active())return;
       disposeZoom?.();
       current=a.id;
+      shell.dataset.current=a.id;
       const page=timeline?.();
       const position=page?.items.findIndex(item=>item.id===current)??-1;
       const type=a.kind==='note'?t('文字'):a.kind==='video'?t('视频'):t('照片');

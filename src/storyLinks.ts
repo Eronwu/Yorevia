@@ -87,7 +87,7 @@ export function attachReferences(form:HTMLFormElement,selected:Set<string>,scope
     }
     if(form.isConnected)renderLinks();
   }
-  async function list(start=0) {
+  async function list(start=0,reveal=false) {
     const serial=++revision;
     clearTimeout(timer);
     results.replaceChildren();
@@ -106,6 +106,9 @@ export function attachReferences(form:HTMLFormElement,selected:Set<string>,scope
           ${thumb(a)}${title(a)}${icon('check')}</button>`;
       }).join('');
       results.scrollTop=0;
+      if(reveal&&matchMedia('(max-width:820px)').matches) {
+        picker.scrollIntoView({block:'center',inline:'nearest'});
+      }
       hydrate();
     }catch(err){if(serial===revision)pageLabel.textContent=translateError(err);}
   }
@@ -113,7 +116,7 @@ export function attachReferences(form:HTMLFormElement,selected:Set<string>,scope
     picker.hidden=!picker.hidden;
     toggle.setAttribute('aria-expanded',String(!picker.hidden));
     toggle.textContent=picker.hidden?t('添加资料'):t('完成选择');
-    if(!picker.hidden){search.focus();void list();}
+    if(!picker.hidden){search.focus();void list(0,true);}
     else{revision++;clearTimeout(timer);}
   });
   prev.onclick=()=>void list(Math.max(0,offset-size));

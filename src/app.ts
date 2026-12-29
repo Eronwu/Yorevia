@@ -229,8 +229,20 @@ function resetFilters(){
   Object.assign(state,freshFilters());
 }
 function vaultScope(session=editorSession(state.status)){return session?{vault_session:session}:{};}
-async function fetchTimeline(session:string|undefined,offset=0) {
-  return rpc<Timeline>('timeline',{...timelineParams(state,offset),...vaultScope(session)});
+async function fetchTimeline(session:string|undefined,offset=0,depth=60) {
+  const params={...timelineParams(state,offset),...vaultScope(session)};
+  const serial=revision;
+  const limit=Math.max(60,Math.min(120,depth));
+  const page=await rpc<Timeline>('timeline',{...params,limit});
+  // Preserve already loaded pages when editing a story or correcting a date.
+  while(serial===revision && page.items.length<Math.min(depth,page.total-offset)){
+    const next=await rpc<Timeline>('timeline',{
+      ...params,offset:offset+page.items.length,limit:Math.min(120,depth-page.items.length),include_months:false
+    });
+    if(!next.items.length)break;
+    page.items.push(...next.items);
+  }
+  return page;
 }
 async function updateTimeline(append=false) {
   const serial=++revision;
@@ -250,7 +262,7 @@ async function updateTimeline(append=false) {
     if(serial===revision)state.loading=false;
   }
 }
-async function refresh(){
+async function refresh(retainDepth=false){
   const serial=++revision;state.loading=true;
   try{const status=await rpc<Status>('status');if(serial!==revision)return;
     if(!status.vault){state.status=status;state.summary=null;state.drafts=[];render();return;}
@@ -258,7 +270,14 @@ async function refresh(){
     if(state.status && editorSession(state.status)!==session){
       resetFilters();imageCache.clear();state.lastJob=null;
       graphFocus=undefined;graphLayer='all';state.graph=null;storyYear='all';storyQuery='';
+      retainDepth=false;
     }
+    const available=state.year==='all'||(state.year==='unknown'?status.vault.unknown_dates>0:status.vault.years.includes(state.year));
+    if(!available){
+      state.year='all';
+      state.month='all';
+    }
+    if(state.month==='unknown'&&!status.vault.unknown_dates)state.month='all';
     const graphRequest=state.view==='people'?
       rpc<Graph>('graph',{year:state.year,focus_id:graphFocus,auto_focus:true,...vaultScope(session)}):Promise.resolve(null);
     const peopleRequest=state.view==='people'?graphRequest.then(g=>g?.nodes??[]):
@@ -266,7 +285,7 @@ async function refresh(){
       rpc<Person[]>('people',{year:state.view==='stories'?'all':state.year,...vaultScope(session)});
     const [people,timeline,graph,stories,drafts]=await Promise.all([
       peopleRequest,
-      state.view==='timeline'?fetchTimeline(session):Promise.resolve(state.timeline),
+      state.view==='timeline'?fetchTimeline(session,0,retainDepth?state.timeline.items.length:60):Promise.resolve(state.timeline),
       graphRequest,
       state.view==='stories'?rpc<Story[]>('stories',{with_cover:true,...vaultScope(session)}):Promise.resolve([] as Story[]),
       session?rpc<DraftSummary[]>('draft.list',{vault_session:session}):Promise.resolve([])]);
@@ -363,6 +382,7 @@ function editorSession(status:Status|null) {
 }
 async function writeStory(assetIds:string[]=[],story?:Story,draftId?:string) {
   if (closeEditor) return;
+  const origin=modal.querySelector<HTMLElement>('.asset-detail')?.dataset.current;
   const session = editorSession(state.status);
   const draft = draftId ? await rpc<StoryDraft>('draft.get',{vault_session:session,draft_id:draftId}) : undefined;
   // A year filter must never silently remove linked people outside that year.
@@ -374,7 +394,12 @@ async function writeStory(assetIds:string[]=[],story?:Story,draftId?:string) {
       closeEditor=undefined;
       if(saved&&state.view==='stories'){storyYear='all';storyQuery='';}
       if(message) toast(message);
-      void refresh();
+      void refresh(true).then(()=>{
+        if(!origin||modal.open||state.view!=='timeline'||editorSession(state.status)!==session)return;
+        const card=root.querySelector<HTMLButtonElement>(`.memory-card[data-asset="${CSS.escape(origin)}"]`);
+        card?.focus({preventScroll:true});
+        card?.scrollIntoView({block:'nearest',inline:'nearest'});
+      });
     }
   });
 }
@@ -385,7 +410,7 @@ function requestClose() {
 function showAsset(id:string){
   if(closeEditor)return;
   openViewer({
-    id,modal,scope:vaultScope(),hydrate:hydrateImages,dateChanged:refresh,
+    id,modal,scope:vaultScope(),hydrate:hydrateImages,dateChanged:()=>refresh(true),
     timeline:state.view==='timeline'&&!modal.open?()=>state.timeline:undefined,
     loadMore:()=>updateTimeline(true)
   });

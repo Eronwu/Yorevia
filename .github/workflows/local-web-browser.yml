@@ -34,6 +34,8 @@ jobs:
         run: python scripts/check_story_browser.py
       - name: Bilingual onboarding, mobile layout and keyboard navigation
         run: python scripts/check_web_layout.py
+      - name: Timeline, photo viewer, graph and linked stories on synthetic data
+        run: python scripts/check_experience_browser.py
       - uses: actions/upload-artifact@v4
         if: success()
         with:

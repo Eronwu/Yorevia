@@ -41,6 +41,8 @@ def seed(base: Path):
                                      ('c','许南','#7394a5'), ('d','苏禾','#be9879')]:
                 db.execute("INSERT INTO people(id,name,created_at) VALUES(?,?,'')", (key,name))
                 Image.new('RGB', (90,90), color).save(vault.root/'faces'/f'{key}.jpg')
+            db.executemany("INSERT INTO people(id,name,created_at) VALUES(?,?,'')",
+                           [('long','Long' * 25),('empty',''),('utf','📷' * 48)])
             for title, keys in [('20210505_Panorama','abc'), ('20100301_Station','ab'),
                                 ('20210403_Lake-00','ac'), ('Undated','d')]:
                 for key in keys:
@@ -328,6 +330,101 @@ def story_walk(page, assets, screenshots):
 
 
 
+def depth_and_dates(page):
+    page.locator('[data-action=reset-filters]').click()
+    cards = page.locator('.memory-card')
+    dialog = page.locator('#modal')
+    expect(cards).to_have_count(60)
+    page.locator('[data-action=load-more]').click()
+    expect(cards).to_have_count(69)
+    cards.nth(63).click()
+    dialog.locator('[data-write-for]').click()
+    dialog.locator('[name=title]').fill('第二页记录')
+    dialog.locator('[name=title]').press('Control+Enter')
+    expect(dialog).to_be_hidden()
+    expect(cards.nth(63)).to_be_focused()
+    expect(cards.nth(63)).to_be_in_viewport()
+    page.locator('[data-year=unknown]').click()
+    expect(cards).to_have_count(1)
+    cards.click()
+    dialog.locator('.viewer-date summary').click()
+    dialog.locator('#corrected-date').fill('2008-12-03')
+    dialog.locator('[data-save-date]').click()
+    expect(dialog.locator('.asset-meta')).to_contain_text('2008')
+    page.keyboard.press('Escape')
+    expect(page.locator('[data-year=unknown]')).to_have_count(0)
+    expect(page.locator('[data-year=all]')).to_have_attribute('aria-pressed','true')
+    page.locator('[data-year="2008"]').click()
+    expect(cards).to_have_count(1)
+    expect(cards).to_contain_text('Undated')
+
+
+def narrow_walk(page, screenshots):
+    def layout(view):
+        for width in (320,390,820,1024,1420):
+            page.set_viewport_size({'width':width,'height':844 if width<820 else 960})
+            overflow = page.evaluate("""() => [...document.querySelectorAll(
+                'html,main,dialog[open],.sidebar,.topbar,.story-editor,.editor-layout,.graph-explorer,.asset-detail,.viewer-body,.story-references,.connection-list,.timeline-tools,.story-index'
+              )].filter(n => n.scrollWidth>n.clientWidth+1)
+                .map(n=>[n.tagName,n.className,n.scrollWidth,n.clientWidth])""")
+            assert not overflow,(view,width,overflow)
+            if screenshots and width in (390,1420):
+                page.screenshot(path=screenshots/f'{view}-{width}.png',animations='disabled')
+        page.set_viewport_size({'width':390,'height':844})
+
+    page.set_viewport_size({'width':390,'height':844})
+    expect(page.locator('#mobile-year')).to_be_visible()
+    layout('timeline')
+    page.select_option('#mobile-year','2021')
+    expect(page.locator('.filter-caption')).to_contain_text('66')
+    page.locator('[data-action=toggle-filters]').click()
+    page.select_option('#filter-month','2021-05')
+    cards=page.locator('.memory-card')
+    expect(cards).to_have_count(1)
+    layout('filters')
+    cards.click()
+    dialog=page.locator('#modal')
+    expect(dialog.locator('.detail-photo')).to_have_js_property('naturalWidth',1280)
+    layout('photo')
+    dialog.locator('[data-write-for]').click()
+    expect(dialog.locator('.selected-link')).to_contain_text('Panorama')
+    dialog.locator('[name=title]').fill('On the road')
+    dialog.locator('[name=body]').fill('The ticket was still in my pocket when I got home.')
+    dialog.locator('[data-pick-assets]').click()
+    expect(dialog.locator('[data-pick]')).to_have_count(6)
+    first = dialog.locator('[data-pick]').first.bounding_box()
+    footer = dialog.locator('.editor-actions').bounding_box()
+    assert first['y']+first['height'] <= footer['y'], 'The save bar obscured the first reference.'
+    layout('picker')
+    dialog.locator('#person-search').fill('苏禾')
+    expect(dialog.locator('.person-checks label:visible')).to_have_count(1)
+    dialog.locator('[name=person][value=d]').check()
+    dialog.locator('#asset-search').fill('Station')
+    dialog.locator('#asset-search').press('Escape')
+    expect(dialog.locator('.draft-confirm')).to_be_visible()
+    dialog.locator('[data-discard-draft]').click()
+    expect(dialog).to_be_hidden()
+    page.locator('.nav-main [data-view=people]').click()
+    expect(page.locator('.graph-explorer')).to_be_visible()
+    page.select_option('#mobile-year','all')
+    expect(page.locator('.person-directory button')).to_have_count(7)
+    layout('graph')
+    page.select_option('#graph-center','long')
+    expect(page.locator('.central')).to_contain_text('Long')
+    layout('long-name')
+    page.locator('.nav-main [data-view=stories]').click()
+    expect(page.locator('.story-card')).to_have_count(3)
+    layout('stories')
+    page.select_option('#mobile-year','2018')
+    expect(page.locator('.story-card')).to_have_count(1)
+    page.locator('.story-card').click()
+    expect(dialog.locator('.selected-link')).to_have_count(1)
+    dialog.locator('[data-preview-story]').click()
+    layout('reading')
+    page.keyboard.press('Escape')
+
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--chromium')
@@ -340,7 +437,7 @@ def main():
         base = Path(directory)
         assets = seed(base)
         with web_process(base/'profile') as url:
-            browser = pw.chromium.launch(executable_path=args.chromium,chromium_sandbox=False)
+            browser = pw.chromium.launch(executable_path=args.chromium,chromium_sandbox=True)
             page = browser.new_page(locale='zh-CN', viewport={'width':1350,'height':920})
             page.set_default_timeout(7000)
             page.on('pageerror', lambda exc: errors.append(str(exc)))
@@ -350,9 +447,16 @@ def main():
             timeline_and_viewer(page, assets)
             graph_walk(page)
             story_walk(page, assets, args.screenshots)
+            depth_and_dates(page)
+            page.close()
+            narrow = browser.new_page(locale='en-US',viewport={'width':390,'height':844},has_touch=True)
+            narrow.on('pageerror', lambda exc: errors.append(str(exc)))
+            narrow.set_default_timeout(7000)
+            narrow.goto(url)
+            narrow_walk(narrow, args.screenshots)
             browser.close()
     assert not errors, errors
-    print('PASS: faceted search, viewer page boundaries, zoom, swipe, late detail responses, graph layers, year drill-down, label changes, searchable references, preview, draft recovery, linked edits and save shortcut.')
+    print('PASS: faceted search, viewer page boundaries, zoom, swipe, late detail responses, graph layers, year drill-down, label changes, searchable references, preview, draft recovery, linked edits, page position, date correction and narrow screens.')
 
 
 if __name__ == '__main__':
