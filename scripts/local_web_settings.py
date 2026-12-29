@@ -11,6 +11,8 @@ import tempfile
 import threading
 import time
 
+from local_web_picker import NO_SYSTEM_TK, RETRY_SYSTEM_TK
+
 
 PICK_TITLES = {
     'vault.open': {'en':'Choose the Yorevia vault folder','zh-CN':'选择人生资料库目录'},
@@ -81,6 +83,14 @@ class LocalWebSettings:
         title = PICK_TITLES[purpose]['zh-CN' if locale == 'zh-CN' else 'en']
         result = subprocess.run([sys.executable, str(PICK_SCRIPT), title],
                                 capture_output=True, text=True, timeout=300, check=False)
+        if sys.platform.startswith('linux') and result.returncode == RETRY_SYSTEM_TK:
+            result = subprocess.run(['/usr/bin/python3', '-I', '-S', str(PICK_SCRIPT), title],
+                                    capture_output=True, text=True, timeout=300, check=False)
+            if result.returncode == NO_SYSTEM_TK:
+                # Missing optional distribution Tk must not disable an otherwise
+                # usable folder picker. Isolated mode prevents a second retry.
+                result = subprocess.run([sys.executable, '-I', str(PICK_SCRIPT), title],
+                                        capture_output=True, text=True, timeout=300, check=False)
         if result.returncode:
             raise ValueError('The system folder picker did not open. Start Yorevia from the desktop and try again.')
         value = json.loads(result.stdout)

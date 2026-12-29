@@ -224,3 +224,45 @@ def test_launcher_starts_single_background_process_and_reuses_address(tmp_path, 
         for child in children:
             child.terminate()
             child.wait(timeout=10)
+
+
+def test_linux_picker_retries_only_for_invisible_folder_names(monkeypatch):
+    import subprocess
+    import local_web_settings as settings
+    monkeypatch.setattr(settings.sys, 'platform', 'linux')
+    commands = []
+    def run(args, **options):
+        commands.append(args)
+        if len(commands) == 1:
+            return subprocess.CompletedProcess(args, settings.RETRY_SYSTEM_TK)
+        return subprocess.CompletedProcess(args, 0, stdout='"/tmp/测试 目录"')
+    monkeypatch.setattr(settings.subprocess, 'run', run)
+    assert settings.LocalWebSettings.pick_native('source.add', 'zh-CN') == '/tmp/测试 目录'
+    assert commands[1][:3] == ['/usr/bin/python3', '-I', '-S']
+    assert commands[0][-1] == commands[1][-1] == settings.PICK_TITLES['source.add']['zh-CN']
+
+
+def test_picker_cancel_does_not_start_another_dialog(monkeypatch):
+    import subprocess
+    import local_web_settings as settings
+    calls = []
+    def run(args, **options):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, stdout='null')
+    monkeypatch.setattr(settings.subprocess, 'run', run)
+    assert settings.LocalWebSettings.pick_native('vault.open', 'en') is None
+    assert len(calls) == 1
+
+
+def test_missing_system_tk_keeps_original_picker_available(monkeypatch):
+    import subprocess
+    import local_web_settings as settings
+    monkeypatch.setattr(settings.sys, 'platform', 'linux')
+    codes = iter([settings.RETRY_SYSTEM_TK, settings.NO_SYSTEM_TK, 0])
+    def run(args, **options):
+        code = next(codes)
+        if code == 0:
+            assert args[:2] == [sys.executable, '-I']
+        return subprocess.CompletedProcess(args, code, stdout='"/tmp/photos"')
+    monkeypatch.setattr(settings.subprocess, 'run', run)
+    assert settings.LocalWebSettings.pick_native('source.add', 'en') == '/tmp/photos'

@@ -18,6 +18,8 @@ npm run build
 
 If a bundle already contains `dist/`, the Node steps are optional for running that bundle. Preserve the checkout/installation location and virtual environment so the shortcut remains valid. The shortcut contains no private data or tokens. To opt into starting the service when signing in to the desktop (without opening a browser), add `--autostart` when installing the shortcut. This step is optional and does not need administrator access.
 
+On Linux, if the current Python Tk renders Chinese directory names at zero width, the picker tries the distribution Tk via an isolated `/usr/bin/python3` process. Only the dialog title is passed to it. Folder grants and vault access stay in the local service. Install the distribution's Tk and CJK fonts if names are still missing.
+
 **Daily use:** click **Yorevia Web** in the application menu. It starts the local service if needed and opens `http://127.0.0.1:4173` in your normal browser. With login startup, opening the bookmarked address works directly. No daily terminal command is needed. Closing the tab does not stop the background service. To stop starting it on login, remove the `yorevia-web.desktop` entry under your XDG config directory's `autostart/` folder. Stop the existing process from the system monitor if you need to release the vault before opening it in desktop Yorevia.
 
 To test the service directly on a separate profile, use `python scripts/preview.py --local-web --profile /absolute/path/to/private-profile --port 0 --no-open` and browse the address printed. Never port-forward this profile or reuse a real vault for a development test. The default developer-preview workflow has not been changed.
