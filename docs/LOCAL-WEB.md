@@ -1,6 +1,6 @@
 # Yorevia Web (local engineering preview)
 
-This is a browser interface for the on-device Yorevia engine, **not a hosted site**. The active service only listens on `127.0.0.1:4173`. It does not expose a LAN or Internet URL. Choose a folder through the operating system dialog the first time. A later service launch reopens the same vault if its existing files are available. If the drive is missing or the desktop app holds the vault, it does not silently create a replacement. The desktop edition and Web edition should not be used concurrently on the same vault.
+This is a browser interface for the on-device Yorevia engine, **not a hosted site**. The active service only listens on `127.0.0.1:4173`. It does not expose a LAN or Internet URL. Choose a folder through the operating system dialog the first time. A later service launch reopens the same vault if its existing files are available. If the drive is missing or the desktop app holds the vault, it does not silently create a replacement. After reconnecting the drive, choose “Reopen last vault”. If the vault moved, select the directory containing vault.json. Avoid opening one vault in both desktop and Web at once.
 
 The user's sources and SQLite data stay on the computer that runs the local service. A VM demo should only use synthetic files. The private Web profile remembers the vault directory, not passwords or cloud tokens. The vault itself is **not encrypted**.
 

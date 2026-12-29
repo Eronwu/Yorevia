@@ -181,7 +181,16 @@ def test_real_loopback_process_restart_recovers_nested_photos_and_story(tmp_path
         assert restarted==url
         status=rpc(port,token_for(port),'status')
         assert status['vault'] is None and status['local_web_startup_error'] is True
+        token = token_for(port)
+        assert rpc(port, token, 'local.reopen', expected=400) is None
         assert not (vault_parent/'YoreviaVault').exists()
+        (tmp_path/'unmounted-vault').rename(vault_parent/'YoreviaVault')
+        assert rpc(port, token, 'local.reopen', {'path':str(source)}, expected=400) is None
+        assert not (source/'YoreviaVault').exists()
+        assert rpc(port, token, 'local.reopen') == {'ok': True}
+        assert rpc(port, token, 'status')['local_web_startup_error'] is False
+        assert rpc(port, token, 'stories')[0]['id'] == story['id']
+        assert rpc(port, token, 'local.reopen', expected=400) is None
 
 
 def test_launcher_starts_single_background_process_and_reuses_address(tmp_path, monkeypatch):

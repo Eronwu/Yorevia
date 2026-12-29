@@ -36,6 +36,20 @@ def main(picker=None):
         raise SystemExit('Build the frontend first: npm run build')
     service=Service(); guard=threading.Lock(); token=secrets.token_urlsafe(32); nonce=secrets.token_urlsafe(24)
     local=None
+
+    def reopen_saved_vault():
+        # Startup and retry both resolve only the remembered, complete vault.
+        # A retry never accepts a path or substitutes a new empty directory.
+        try:
+            saved=local.saved_vault()
+            if saved is not None:
+                service.call('vault.open',{'path':str(saved)})
+                local.startup_error=False
+                return True
+        except (OSError, ValueError):
+            local.startup_error=True
+        return False
+
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
             self.request.settimeout(10)
@@ -94,7 +108,14 @@ def main(picker=None):
                     result=local.pick(params.get('purpose'),params.get('locale'))
                 else:
                     with guard:
-                        result=service.call(method,local.authorized_params(method,params) if local else params)
+                        if local and method=='local.reopen':
+                            if params or not local.startup_error or service.vault is not None:
+                                raise ValueError('当前无法重试，请刷新页面。')
+                            if not reopen_saved_vault():
+                                raise ValueError('资料库仍不可用。请检查磁盘连接和打开权限。')
+                            result={'ok':True}
+                        else:
+                            result=service.call(method,local.authorized_params(method,params) if local else params)
                         if local and method=='vault.open':
                             local.remember(result['path'])
                             local.startup_error=False
@@ -109,13 +130,7 @@ def main(picker=None):
     try:
         if args.local_web:
             local=LocalWebSettings(args.profile or default_profile(),picker)
-            try:
-                saved=local.saved_vault()
-                if saved is not None:
-                    service.call('vault.open',{'path':str(saved)})
-            except (OSError, ValueError):
-                # An offline/locked vault is not recreated and the user can reselect.
-                local.startup_error=True
+            reopen_saved_vault()
         elif args.vault:
             service.call('vault.open',{'path':str(args.vault)})
         print(('Yorevia local Web: ' if local else 'Yorevia developer preview: ')+url,flush=True)

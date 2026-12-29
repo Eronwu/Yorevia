@@ -188,7 +188,14 @@ def main():
         with web_process(profile, port=port):
             page.goto(url)
             page.get_by_text('The previous vault could not open.', exact=False).wait_for()
+            retry = page.locator('[data-action=retry-vault]')
+            retry.click()
+            expect(page.locator('#toast')).to_contain_text('still unavailable')
             assert not (parent/'YoreviaVault').exists()
+            (parent/'offline-vault').rename(parent/'YoreviaVault')
+            retry.click()
+            page.locator('.nav-main [data-view=stories]').click()
+            page.get_by_text(title, exact=True).wait_for()
         assert not errors, errors
         assert image.is_file()
         browser.close()

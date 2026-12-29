@@ -162,3 +162,5 @@ main.landing .welcome h1 {max-width:51%;text-wrap:balance}
   .memory-grid {grid-template-columns:minmax(0,1fr)}
   .job {left:50%;width:calc(100% - 28px)}
 }
+.landing .welcome [data-action=retry-vault] {margin-right:10px}
+.landing .welcome [data-action=retry-vault]+button {display:flex}

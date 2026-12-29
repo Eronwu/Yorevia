@@ -84,11 +84,12 @@ function welcome(){
       <h1>${e(t("散落的记忆，"))}<br>${e(t("终会成为"))}${locale()==='en'?' ':''}<span>${e(t("来时的路。"))}</span></h1>
       <p>${e(t("连接你的照片、视频和旧日文字，"))}<br>${e(t("沿着时光，重新看见曾经同行的人。"))}</p>
       ${offline?`<p class="warning" role="status">${e(t("未能打开上次的资料库。请确认磁盘已连接且资料库未在其他进程打开，或重新选择。没有创建新库。"))}</p>`:''}
-      <button class="button primary large" data-action="open-vault" aria-describedby="vault-guide">
+      ${offline?`<button class="button primary large" data-action="retry-vault">${e(t("重新打开上次的资料库"))}</button>`:''}
+      <button class="button ${offline?'secondary':'primary'} large" data-action="open-vault" aria-describedby="vault-guide">
         ${icon('folder')}${e(offline?t("重新选择资料库"):t("创建或打开人生资料库"))}${icon('arrow')}
       </button>
-      <p id="vault-guide">${e(t("先选一个文件夹保存故事和索引，稍后再选原始照片。"))}<br>
-        ${e(t("新建时会在所选位置创建 YoreviaVault 文件夹。"))}</p>
+      <p id="vault-guide">${offline?e(t("如果资料库已移动，请选择包含 vault.json 的文件夹。")):
+        `${e(t("先选一个文件夹保存故事和索引，稍后再选原始照片。"))}<br>${e(t("新建时会在所选位置创建 YoreviaVault 文件夹。"))}`}</p>
       <a class="quiet-link" href="?demo=1">${e(t("先漫步一段示例人生 ↗"))}</a>
       <div class="welcome-art" aria-hidden="true"><div class="art-ring ring-one"></div><div class="art-ring ring-two"></div><div class="paper-card card-one"><span>2008</span><i></i><small>${e(t("在某处开始。"))}</small></div><div class="paper-card card-two"><span>2016</span><i></i><small>${e(t("一路同行的人。"))}</small></div><div class="paper-card card-three"><span>2023</span><i></i><small>${e(t("仍在路上。"))}</small></div></div>
       <div class="welcome-promise">${icon('leaf')}${e(t("原始文件保持原位。故事、头像与索引，都属于你。"))}</div>
@@ -334,6 +335,16 @@ async function handleClick(target:HTMLElement){
   switch(d.action){
     case 'home':state.view='timeline';await refresh();break;
     case 'open-vault':await openVault();break;
+    case 'retry-vault':{
+      const button=target as HTMLButtonElement;
+      button.disabled=true;
+      try {
+        await rpc('local.reopen');
+        await refresh();
+        toast(t('已重新打开上次的资料库。'));
+      } finally {button.disabled=false;}
+      break;
+    }
     case 'add-source':await addSource();break;
     case 'local-source':modal.close();await addLocalSource();break;
     case 'retry-remote-photo':{const photo=modal.querySelector('[data-variant=detail]');if(photo)await loadImage(photo);break;}

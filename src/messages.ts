@@ -1,5 +1,10 @@
 // Local, app-owned interface strings only. Never apply to user-authored content.
 export const english:Record<string,string>={
+  "当前无法重试，请刷新页面。": "Retry is unavailable. Refresh the page.",
+  "资料库仍不可用。请检查磁盘连接和打开权限。": "The vault is still unavailable. Check the drive connection and access permissions.",
+  "如果资料库已移动，请选择包含 vault.json 的文件夹。": "If you moved the vault, select the folder containing vault.json.",
+  "已重新打开上次的资料库。": "Last vault reopened.",
+  "重新打开上次的资料库": "Reopen last vault",
   "本地索引完成。新增 {added} 份，已收录 {reused} 份。": "Local indexing finished. New items: {added}. Already indexed: {reused}.",
   "网盘照片索引完成。浏览时按需加载预览。": "Cloud photos indexed. Previews load as you browse.",
   "· 本地资料索引": "· Indexing local files",
