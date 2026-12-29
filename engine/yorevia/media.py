@@ -1,6 +1,7 @@
 """Read-only metadata extraction. A filesystem mtime is never a life-event date."""
 from __future__ import annotations
 import hashlib
+from io import BytesIO
 import os
 import re
 import stat
@@ -54,7 +55,7 @@ def hash_file(path: Path, cancelled: Callable[[], bool] = lambda: False) -> str:
     return digest.hexdigest()
 
 
-def load_photo(path: Path):
+def load_photo(path: Path, *, content: bytes | None = None):
     from PIL import Image, ImageOps
     Image.MAX_IMAGE_PIXELS = MAX_PIXELS
     if path.suffix.lower() in {'.heic', '.heif'}:
@@ -63,10 +64,31 @@ def load_photo(path: Path):
             register_heif_opener()
         except ImportError as exc:
             raise ValueError('此构建未包含 HEIC 解码器；请使用 JPEG，或安装 pillow-heif。') from exc
-    with Image.open(path) as source:
+    with Image.open(path if content is None else BytesIO(content)) as source:
         if source.width * source.height > MAX_PIXELS:
             raise ValueError('图片超过 8000 万像素安全上限')
         return ImageOps.exif_transpose(source).convert('RGB')
+
+
+def zoom_preview(path: Path, asset_id: str) -> bytes | None:
+    """Make a temporary JPEG only from the exact local bytes originally indexed."""
+    info = path.stat()
+    limit = 64 * 1024 * 1024
+    if is_placeholder(info) or info.st_size > limit or media_kind(path) != 'photo':
+        return None
+    with path.open('rb') as handle:
+        content = handle.read(limit + 1)
+    if len(content) > limit or hashlib.sha256(content).hexdigest() != asset_id:
+        return None
+    image = load_photo(path, content=content)
+    image.thumbnail((2560, 2560))
+    image.info.clear()
+    for quality in (90, 78):
+        output = BytesIO()
+        image.save(output, format='JPEG', quality=quality)
+        if output.tell() <= 4 * 1024 * 1024:
+            return output.getvalue()
+    return None
 
 
 def write_jpeg(image, destination: Path, size: tuple[int, int] = (1280, 960)) -> None:

@@ -62,4 +62,5 @@ CREATE INDEX IF NOT EXISTS ix_assets_date ON assets(captured_at);
 CREATE INDEX IF NOT EXISTS ix_locations_asset ON locations(asset_id);
 CREATE INDEX IF NOT EXISTS ix_faces_person ON faces(person_id,ignored);
 CREATE INDEX IF NOT EXISTS ix_faces_asset ON faces(asset_id,ignored);
+CREATE INDEX IF NOT EXISTS ix_story_assets_asset ON story_assets(asset_id);
 PRAGMA user_version=1;

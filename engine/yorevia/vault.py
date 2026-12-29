@@ -10,7 +10,7 @@ from pathlib import Path
 import sqlite3
 import uuid
 import zipfile
-from .media import checked_date, extract, hash_file, is_placeholder, media_kind
+from .media import checked_date, extract, hash_file, is_placeholder, media_kind, zoom_preview
 
 
 def now() -> str:
@@ -197,9 +197,30 @@ class Vault:
             if len(str(year)) != 4 or not str(year).isdigit():
                 raise ValueError('无效年份')
             terms.append(f'substr({alias}.captured_at,1,4)=?'); params.append(str(year))
-        person = filters.get('person_id')
-        if person:
-            terms.append(f'EXISTS(SELECT 1 FROM faces f WHERE f.asset_id={alias}.id AND f.person_id=? AND f.ignored=0)'); params.append(person)
+        for key in ('person_id', 'with_person_id'):
+            person = filters.get(key)
+            if person:
+                terms.append(f'EXISTS(SELECT 1 FROM faces f WHERE f.asset_id={alias}.id AND f.person_id=? AND f.ignored=0)')
+                params.append(person)
+        kind = filters.get('kind', 'all')
+        if kind != 'all':
+            if kind not in ('photo', 'video', 'note'):
+                raise ValueError('无效资料类型')
+            terms.append(f'{alias}.kind=?')
+            params.append(kind)
+        linked = filters.get('stories', 'all')
+        if linked != 'all':
+            if linked not in ('linked', 'unlinked'):
+                raise ValueError('无效故事筛选')
+            predicate = 'EXISTS' if linked == 'linked' else 'NOT EXISTS'
+            terms.append(f'{predicate}(SELECT 1 FROM story_assets sa WHERE sa.asset_id={alias}.id)')
+        # Retrieve a bounded batch of references without exposing paths or note bodies.
+        ids = filters.get('asset_ids')
+        if ids is not None:
+            if not isinstance(ids, list) or len(ids) > 120 or not all(isinstance(i, str) for i in ids):
+                raise ValueError('无效资料列表')
+            terms.append(f"{alias}.id IN ({','.join('?' for _ in ids)})" if ids else '0')
+            params.extend(ids)
         query = str(filters.get('query', '')).strip()[:200]
         if query:
             # Literal substring search, with bound parameters. No SQL or HTML execution.
@@ -236,15 +257,41 @@ class Vault:
     def timeline(self, **filters) -> dict:
         where, params = self._filter(filters)
         limit, offset = min(max(int(filters.get('limit', 60)), 1), 120), max(int(filters.get('offset', 0)), 0)
+        direction = 'ASC' if filters.get('order') == 'oldest' else 'DESC'
+        month = filters.get('month')
+        include_months = filters.get('include_months') is True
+        months = []
         with self.db() as db:
-            total = db.execute(f'SELECT count(*) FROM assets a WHERE {where}', params).fetchone()[0]
+            # Keep the month chooser, result count and page in the same snapshot during a scan.
+            db.execute('BEGIN')
+            if include_months:
+                months = [dict(row) for row in db.execute(f'''
+                    SELECT coalesce(substr(a.captured_at,1,7),'unknown') AS month, count(*) AS count
+                    FROM assets a WHERE {where} GROUP BY month ORDER BY month='unknown', month {direction}
+                ''', params)]
+            if month and month != 'all':
+                if month == 'unknown':
+                    where += ' AND a.captured_at IS NULL'
+                else:
+                    checked_date(f'{month}-01')
+                    where += ' AND substr(a.captured_at,1,7)=?'
+                    params.append(month)
+            if include_months:
+                total = sum(m['count'] for m in months if not month or month in ('all', m['month']))
+            else:
+                total = db.execute(f'SELECT count(*) FROM assets a WHERE {where}', params).fetchone()[0]
             rows = db.execute(f'''SELECT a.id,a.kind,a.title,a.captured_at,a.date_source,a.width,a.height,a.thumb,
+                CASE WHEN a.kind='note' AND ? THEN substr(a.note_text,1,160) END AS excerpt,
                 (EXISTS(SELECT 1 FROM locations l WHERE l.asset_id=a.id AND l.available=1) OR EXISTS(SELECT 1 FROM baidu_photos b WHERE b.asset_id=a.id)) AS available,
                 EXISTS(SELECT 1 FROM baidu_photos b WHERE b.asset_id=a.id) AS remote_photo,
                 (SELECT count(DISTINCT person_id) FROM faces f WHERE f.asset_id=a.id AND f.ignored=0) AS people_count,
                 (SELECT count(*) FROM story_assets s WHERE s.asset_id=a.id) AS story_count
-                FROM assets a WHERE {where} ORDER BY a.captured_at IS NULL,a.captured_at DESC,a.id LIMIT ? OFFSET ?''', params+[limit,offset]).fetchall()
-        return {'items': [dict(r) for r in rows], 'total': total, 'offset': offset, 'limit': limit}
+                FROM assets a WHERE {where} ORDER BY a.captured_at IS NULL,a.captured_at {direction},a.id LIMIT ? OFFSET ?''',
+                [filters.get('include_excerpt') is True, *params, limit, offset]).fetchall()
+        page = {'items': [dict(r) for r in rows], 'total': total, 'offset': offset, 'limit': limit}
+        if include_months:
+            page['months'] = months
+        return page
 
     def asset_path(self, asset_id: str) -> Path:
         with self.db() as db:
@@ -257,7 +304,19 @@ class Vault:
                 return resolved
         raise ValueError('原文件暂时离线或已移动；请连接磁盘后重新扫描。故事与人物索引仍然保留。')
 
-    def image(self, asset_id: str | None = None, face_id: str | None = None) -> dict:
+    def image(self, asset_id: str | None = None, face_id: str | None = None, variant: str = 'grid') -> dict:
+        if asset_id and not face_id and variant == 'zoom':
+            with self.db() as db:
+                local = db.execute("""SELECT 1 FROM assets WHERE id=? AND kind='photo'
+                                   AND (width>1280 OR height>960)""", (asset_id,)).fetchone()
+            if local:
+                try:
+                    preview = zoom_preview(self.asset_path(asset_id), asset_id)
+                    if preview:
+                        return {'data': 'data:image/jpeg;base64,' + base64.b64encode(preview).decode('ascii')}
+                except (ValueError, OSError):
+                    pass  # An unavailable original must not replace the displayed thumbnail.
+            return {'data': None}
         with self.db() as db:
             if face_id:
                 row = db.execute('SELECT thumb FROM faces WHERE id=? AND ignored=0', (face_id,)).fetchone(); directory = 'faces'
@@ -371,16 +430,25 @@ class Vault:
 
     def graph(self, **filters) -> dict:
         where, params = self._filter(filters)
+        focus = filters.get('focus_id')
+        if focus:
+            # A person's complete list must not depend on the 300 strongest global pairs.
+            where += ' AND (f1.person_id=? OR f2.person_id=?)'
+            params.extend([focus, focus])
         with self.db() as db:
-            edges = [dict(r) for r in db.execute(f'''SELECT f1.person_id AS a,f2.person_id AS b,count(DISTINCT a.id) AS count
+            edges = [dict(r) for r in db.execute(f'''SELECT f1.person_id AS a,f2.person_id AS b,count(DISTINCT a.id) AS count,
+                min(a.captured_at) AS first_seen, max(a.captured_at) AS last_seen
                 FROM faces f1 JOIN faces f2 ON f1.asset_id=f2.asset_id AND f1.person_id<f2.person_id
                 JOIN assets a ON a.id=f1.asset_id WHERE f1.ignored=0 AND f2.ignored=0 AND {where}
-                GROUP BY f1.person_id,f2.person_id ORDER BY count DESC LIMIT 300''',params)]
+                GROUP BY f1.person_id,f2.person_id ORDER BY count DESC,f1.person_id,f2.person_id
+                {'' if focus else 'LIMIT 300'}''',params)]
             relation = [dict(r) for r in db.execute('SELECT * FROM relationships')]
+        if focus:
+            relation = [r for r in relation if focus in (r['a'], r['b'])]
         year = filters.get('year')
         if year not in (None,'','all','unknown'):
-            relation = [r for r in relation if (not r['start_date'] or r['start_date'][:4]<=year)
-                        and (not r['end_date'] or r['end_date'][:4]>=year)]
+            relation = [r for r in relation if (not r['start_date'] or r['start_date'][:4]<=str(year))
+                        and (not r['end_date'] or r['end_date'][:4]>=str(year))]
         return {'nodes': self.people(**filters), 'edges': edges, 'relationships': relation}
 
     def add_relationship(self, a: str, b: str, label: str, start_date=None, end_date=None) -> dict:
@@ -391,6 +459,29 @@ class Vault:
         with self.db() as db:
             db.execute('INSERT INTO relationships VALUES(:id,:a,:b,:label,:start_date,:end_date)',item)
         return item
+
+    def revise_relationship(self, previous: dict, label: str, start_date=None, end_date=None) -> dict:
+        start_date, end_date = checked_date(start_date), checked_date(end_date)
+        if not label.strip() or len(label) > 100 or (start_date and end_date and start_date > end_date):
+            raise ValueError('请检查关系双方、名称与起止日期')
+        with self.db() as db:
+            self._check_relationship(db, previous)
+            db.execute('UPDATE relationships SET label=?,start_date=?,end_date=? WHERE id=?',
+                       (label.strip(), start_date, end_date, previous['id']))
+        return {'ok': True}
+
+    @staticmethod
+    def _check_relationship(db, previous):
+        db.execute('BEGIN IMMEDIATE')
+        row = db.execute('SELECT * FROM relationships WHERE id=?', (previous['id'],)).fetchone()
+        if not row or dict(row) != previous:
+            raise ValueError('这条关系已变更。请刷新图谱后再试。')
+
+    def remove_relationship(self, previous: dict) -> dict:
+        with self.db() as db:
+            self._check_relationship(db, previous)
+            db.execute('DELETE FROM relationships WHERE id=?', (previous['id'],))
+        return {'ok': True}
 
     def list_drafts(self) -> list:
         with self.db() as db:

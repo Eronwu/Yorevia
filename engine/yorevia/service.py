@@ -12,7 +12,7 @@ from .baidu_oauth import BaiduOAuth
 METHODS = {'status','vault.open','summary','source.add','scan.start','faces.start','job.status','job.cancel',
            'timeline','people','graph','image','asset.detail','asset.date','asset.path','person.rename',
            'person.merge','person.faces','face.split','relationship.add','story.save','stories','export',
-           'draft.list','draft.get','draft.save','draft.discard',
+           'draft.list','draft.get','draft.save','draft.discard','relationship.revise','relationship.remove',
            'biometrics.erase','baidu.connect','baidu.disconnect','baidu.status','baidu.list','baidu.import','baidu.scan_photos','baidu.auth.start','baidu.auth.poll','baidu.auth.cancel'}
 
 
@@ -173,6 +173,13 @@ class Service:
             if p.get('consent') is not True:
                 raise ValueError('需要你明确同意在本地分析人像。')
             return self._start(lambda progress,cancelled:v.analyze_faces(progress,cancelled))
+        # An open viewer, graph or editor can outlive a vault switch in another tab.
+        if method in ('relationship.revise', 'relationship.remove') or method.startswith('draft.') or (
+            method == 'story.save' and 'draft_id' in p
+        ) or 'vault_session' in p:
+            if p.get('vault_session') != self.vault_session:
+                raise ValueError('资料库已切换。请复制未保存的文字，然后重新打开原资料库。')
+            p = {key:value for key,value in p.items() if key != 'vault_session'}
         if method=='timeline': return v.timeline(**p)
         if method=='people': return v.people(**p)
         if method=='graph': return v.graph(**p)
@@ -183,7 +190,7 @@ class Service:
                 if not self.baidu or self.baidu.account() != remote['account']:
                     raise ValueError('请连接索引这些照片时使用的百度网盘账户。')
                 return self.baidu.photo_preview(remote,p.get('variant','grid'))
-            return v.image(asset_id=asset_id,face_id=p.get('face_id'))
+            return v.image(asset_id=asset_id,face_id=p.get('face_id'),variant=p.get('variant','grid'))
         if method=='asset.detail': return v.detail(p['asset_id'])
         if method=='asset.path': return {'path':str(v.asset_path(p['asset_id']))}
         if method=='asset.date': return v.set_date(p['asset_id'],p.get('date'))
@@ -192,12 +199,8 @@ class Service:
         if method=='person.faces': return v.person_faces(p['person_id'],p.get('offset',0))
         if method=='face.split': return v.split_face(p['face_id'],p.get('name',''))
         if method=='relationship.add': return v.add_relationship(**p)
-        # All browser tabs share this service. Pin an editor to the open vault,
-        # even if another tab changes vaults while an autosave is pending.
-        if method.startswith('draft.') or (method=='story.save' and ('vault_session' in p or 'draft_id' in p)):
-            if p.get('vault_session') != self.vault_session:
-                raise ValueError('资料库已切换。请复制未保存的文字，然后重新打开原资料库。')
-            p = {key:value for key,value in p.items() if key != 'vault_session'}
+        if method=='relationship.revise': return v.revise_relationship(**p)
+        if method=='relationship.remove': return v.remove_relationship(**p)
         if method=='draft.list': return v.list_drafts()
         if method=='draft.get': return v.get_draft(p['draft_id'])
         if method=='draft.save': return v.save_draft(**p)
