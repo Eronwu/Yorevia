@@ -228,3 +228,51 @@ def test_restore_early_web_snapshot_without_optional_indexes_or_journal(source,t
         with restored.db() as db:
             indexes=[r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='index'")]
             assert {'ix_assets_period','ix_faces_companions'}.issubset(indexes)
+
+
+@pytest.mark.parametrize('picked_parent',[False,True])
+@pytest.mark.parametrize('damage',['no-marker','no-database','bad-marker','empty','truncated','foreign'])
+def test_opening_incomplete_library_never_creates_an_empty_replacement(tmp_path,picked_parent,damage):
+    import sqlite3
+    parent=tmp_path/'faulty'
+    root=parent/'YoreviaVault'
+    with closing(Vault(root)) as v:
+        v.save_story('保留原始数据','一段文字')
+    marker=root/'vault.json'
+    database=root/'vault.sqlite'
+    if damage=='no-marker':
+        marker.unlink()
+    elif damage=='no-database':
+        database.unlink()
+    elif damage=='bad-marker':
+        marker.write_bytes(b'{')
+    elif damage=='foreign':
+        database.unlink()
+        with closing(sqlite3.connect(database)) as other:
+            other.execute('CREATE TABLE unrelated(id INTEGER)')
+    else:
+        database.write_bytes(b'' if damage=='empty' else b'broken'*23)
+    before={p.name:p.read_bytes() for p in (marker,database) if p.exists()}
+    with closing(Service()) as service:
+        active=service.call('vault.open',dict(path=str(tmp_path)))['path']
+        session=service.vault_session
+        with pytest.raises(ValueError,match='缺失、损坏'):
+            service.call('vault.open',dict(path=str(parent if picked_parent else root)))
+        assert service.vault_session==session and service.call('summary')['path']==active
+    assert {p.name:p.read_bytes() for p in (marker,database) if p.exists()}==before
+    assert not (root/'YoreviaVault').exists()
+
+
+def test_lost_database_is_not_recreated_on_access_or_shutdown(tmp_path):
+    root=tmp_path/'照片 #100% 2024'
+    with closing(Vault(root)) as v:
+        v.save_story('原库','旧内容')
+        database=root/'vault.sqlite'
+        database.rename(root/'saved.sqlite')
+        with pytest.raises(ValueError,match='缺失、损坏'):
+            v.summary()
+        assert not database.exists()
+    assert not database.exists()
+    (root/'saved.sqlite').rename(database)
+    with closing(Vault(root)) as recovered:
+        assert recovered.stories()[0]['body']=='旧内容'

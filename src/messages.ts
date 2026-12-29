@@ -1,5 +1,6 @@
 // Local, app-owned interface strings only. Never apply to user-authored content.
 export const english:Record<string,string>={
+  "资料库标识或数据库缺失、损坏。请检查磁盘，或从完整备份恢复到新位置。": "The library identity or database is missing or damaged. Check your drive or restore a complete backup in a new location.",
   "查看全部 {count} 人": "View all {count} people",
   "「{name}」上次已检查 {count} 份，已收录的资料会保留。": "“{name}” · {count} checked on the last scan. Indexed items are safe.",
   "重新校验全部": "Restart full check",

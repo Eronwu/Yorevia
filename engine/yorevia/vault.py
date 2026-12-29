@@ -29,6 +29,32 @@ def atomic_text(path: Path, content: str) -> None:
     os.replace(temporary, path)
 
 
+INCOMPLETE = '资料库标识或数据库缺失、损坏。请检查磁盘，或从完整备份恢复到新位置。'
+
+
+def _existing_vault(root: Path) -> bool:
+    """A selected damaged library must never become an empty one on open."""
+    marker, database = root/'vault.json', root/'vault.sqlite'
+    if not marker.exists() and not database.exists():
+        if any((root/name).exists() for name in ('vault.sqlite-wal','vault.sqlite-shm','vault.json.tmp')):
+            raise ValueError(INCOMPLETE)
+        return False
+    if (not marker.is_file() or not database.is_file() or marker.stat().st_size > 65536
+            or database.stat().st_size < 100):
+        raise ValueError(INCOMPLETE)
+    try:
+        metadata = json.loads(marker.read_bytes())
+        if (not isinstance(metadata, dict) or metadata.get('format')!='yorevia-vault'
+                or metadata.get('version')!=1 or uuid.UUID(hex=metadata['id']).hex!=metadata['id']):
+            raise ValueError(INCOMPLETE)
+    except (KeyError, ValueError, AttributeError, TypeError) as exc:
+        raise ValueError(INCOMPLETE) from exc
+    with database.open('rb') as stream:
+        if stream.read(16)!=b'SQLite format 3\0':
+            raise ValueError(INCOMPLETE)
+    return True
+
+
 class Vault:
     def __init__(self, root: Path):
         self.root = root.expanduser().resolve()
@@ -37,8 +63,9 @@ class Vault:
             raise ValueError('请通过「恢复备份」打开备份副本。')
         for name in ('vault.sqlite', 'vault.sqlite-wal', 'vault.sqlite-shm', '.lock', 'vault.json',
                      'thumbs', 'faces', 'records', 'exports'):
-            if (self.root / name).is_symlink():
+            if (self.root / name).is_symlink() or (self.root / name).is_junction():
                 raise ValueError('资料库内部不允许符号链接。请选择独立的本地目录。')
+        existing = _existing_vault(self.root)
         for name in ('thumbs', 'faces', 'records', 'exports'):
             (self.root / name).mkdir(exist_ok=True, mode=0o700)
         self._lock = (self.root / '.lock').open('a+b')
@@ -57,10 +84,12 @@ class Vault:
             self._lock.close()
             raise ValueError('此资料库已被另一进程打开。请关闭后再试。') from exc
         try:
-            with self.db() as db:
+            with self.db(create=not existing) as db:
                 version = db.execute('PRAGMA user_version').fetchone()[0]
                 if version > 1:
                     raise ValueError('资料库来自更新版本，请升级 Yorevia 后打开。')
+                if existing and not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='assets'").fetchone():
+                    raise ValueError(INCOMPLETE)
                 db.execute('PRAGMA journal_mode=WAL')
                 db.executescript(Path(__file__).with_name('schema.sql').read_text(encoding='utf-8'))
                 db.execute("UPDATE scan_reports SET status='interrupted' WHERE status='running'")
@@ -72,8 +101,17 @@ class Vault:
             raise
 
     @contextmanager
-    def db(self):
-        connection = sqlite3.connect(self.root / 'vault.sqlite', timeout=20)
+    def db(self, *, create=False):
+        # Only the initial creation may materialize a missing file. A lost
+        # drive or moved library must not silently reopen as an empty database.
+        path = self.root / 'vault.sqlite'
+        mode = 'rwc' if create else 'rw'
+        try:
+            connection = sqlite3.connect(f'{path.as_uri()}?mode={mode}', uri=True, timeout=20)
+        except sqlite3.OperationalError as exc:
+            if not create and not path.is_file():
+                raise ValueError(INCOMPLETE) from exc
+            raise
         connection.row_factory = sqlite3.Row
         connection.execute('PRAGMA foreign_keys=ON')
         try:
@@ -86,9 +124,12 @@ class Vault:
             connection.close()
 
     def close(self) -> None:
-        with self.db() as db:
-            db.execute('PRAGMA wal_checkpoint(TRUNCATE)')
-        self._lock.close()
+        try:
+            if (self.root/'vault.sqlite').is_file():
+                with self.db() as db:
+                    db.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+        finally:
+            self._lock.close()
 
     def summary(self) -> dict:
         with self.db() as db:

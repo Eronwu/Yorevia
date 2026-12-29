@@ -92,7 +92,10 @@ class Service:
                 raise ValueError('请通过「恢复备份」打开备份副本。')
             if not selected.is_dir():
                 raise ValueError('请选择文件夹')
-            root=selected if (selected/'vault.json').is_file() else selected/'YoreviaVault'
+            existing=any((selected/name).exists() for name in ('vault.json','vault.sqlite','vault.sqlite-wal','vault.sqlite-shm'))
+            root=selected if existing else selected/'YoreviaVault'
+            if root.is_symlink() or root.is_junction():
+                raise ValueError('资料库内部不允许符号链接。请选择独立的本地目录。')
             if self.vault and root==self.vault.root:
                 return self.vault.summary()
             # Open new first so failures never destroy the current in-memory session.

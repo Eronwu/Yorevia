@@ -19,6 +19,11 @@ models/*.LICENSE
 # Private data must NEVER be committed.
 YoreviaVault/
 **/YoreviaVault/
+Yorevia-Backup-*/
+Yorevia-Restored-*/
+.yorevia-part-*/
+checksums.jsonl
+Originals/
 *.sqlite
 *.sqlite-*
 *.db

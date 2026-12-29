@@ -37,7 +37,9 @@ def check_staged_paths(paths):
             raise RuntimeError('Refusing to publish an unexpected staged path: '+name)
         if (suffix in {'.sqlite','.db','.onnx','.heic','.heif','.jpg','.jpeg','.mp4','.mov','.mkv','.mp3','.wav'}
             or name.startswith('models/') and name!='models/manifest.json'
-            or any(part in {'YoreviaVault','private-data','originals','exports','__pycache__','.venv','node_modules'} for part in path.parts)
+            or any(part in {'YoreviaVault','private-data','originals','Originals','exports','__pycache__','.venv','node_modules'} for part in path.parts)
+            or any(part.startswith(('Yorevia-Backup-','Yorevia-Restored-','.yorevia-part-')) for part in path.parts)
+            or path.name in {'identity.json','vault.json','checksums.jsonl'}
             or '.sqlite-' in name or path.name.startswith('.env')):
             raise RuntimeError('Possible private/generated data in staging; stopped: '+name)
         if suffix in {'.png','.ico','.icns'} and not name.startswith(('src-tauri/icons/','docs/screenshots/')):
