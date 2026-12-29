@@ -425,3 +425,12 @@
   .story-find .search {min-width:0}
   .story-editor .writing-fields input {max-width:100%}
 }
+
+.import-summary,.import-summary>div,.import-summary [role=status] {display:flex;align-items:center;gap:8px}
+.import-summary {font-size:13px;color:#4d6046;background:#e8ecdf;border-radius:6px;justify-content:space-between;margin-bottom:15px;padding:6px 8px 6px 14px}
+.import-summary>div {gap:5px 20px;flex-wrap:wrap}
+.import-summary svg {width:17px;flex-shrink:0}
+.import-summary .text-button {font-size:13px;color:#435c3f}
+.import-summary [data-action=review-scan] {color:#883e29}
+.import-summary [data-action=dismiss-scan] {width:36px;height:36px;flex-shrink:0;padding:0;border-radius:50%}
+.import-summary [data-action=dismiss-scan]:hover {background:#dbe1cd}

@@ -18,6 +18,7 @@ const state:TimelineFilters & {view:View;summary:Summary|null;status:Status|null
   view:'timeline',summary:null,status:null,...freshFilters(),people:[],
   timeline:{items:[],total:0,offset:0,limit:60},graph:null,stories:[],drafts:[],job:null,lastJob:null,loading:false};
 let filtersOpen=false;
+let dismissedScan:string|undefined;
 let graphFocus:string|undefined;
 let storyYear='all',storyQuery='';
 let graphLayer:GraphLayer='all';
@@ -136,18 +137,34 @@ function firstImport(s:Summary) {
 }
 function pageHeader(eyebrow:string,title:string,description:string,extra=''){return `<div class="page-heading"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p>${description}</p></div>${extra}</div>`;}
 function empty(title:string,body:string,button=''){return `<div class="empty"><span class="empty-mark">${brand}</span><h3>${title}</h3><p>${body}</p>${button}</div>`;}
+function importSummary(){
+  const job=state.lastJob;
+  if(!job||job.id===dismissedScan||state.job||job.method!=='scan.start'||job.status!=='done'||!job.result)return '';
+  const {added,reused,placeholders,errors,walk_errors}=job.result;
+  const problems=[errors,walk_errors].some(entries=>Array.isArray(entries)&&entries.length);
+  const unknown=state.summary?.unknown_dates??0;
+  return `<section class="import-summary" aria-label="${e(t('本次导入'))}">
+    <div>
+      <span role="status">${icon('folder')}${e(t('本次导入 · 新增 {added} 份 · 已收录 {reused} 份',{added:Number(added),reused:Number(reused)}))}</span>
+      ${Number(placeholders)?`<span>${e(t('已跳过 {count} 个云端占位文件',{count:Number(placeholders)}))}</span>`:''}
+      ${problems?`<button class="text-button" data-action="review-scan">${e(t('查看导入异常'))} ${icon('arrow')}</button>`:''}
+      ${unknown&&state.year!=='unknown'?`<button class="text-button" data-action="review-undated">${e(t('全库有 {count} 份日期待确认',{count:unknown}))} ${icon('arrow')}</button>`:''}
+    </div>
+    <button data-action="dismiss-scan" aria-label="${e(t('收起导入摘要'))}">${icon('close')}</button>
+  </section>`;
+}
 function renderPage():string{
   if(!state.summary)return '';
   if(state.view==='settings')return settingsPage();
   if(state.view==='people')return peoplePage();
   if(state.view==='stories')return storiesPage();
-  if(state.summary.assets===0)return firstImport(state.summary);
+  if(state.summary.assets===0)return importSummary()+firstImport(state.summary);
   const selected=state.year!=='all'&&state.year!=='unknown';
   const heading=selected?`${e(state.year)}<span class="title-divider"> / </span>${e(t("沿途，有你们。"))}`:`${e(t("把时光，"))}${locale()==='en'?' ':''}<span>${e(t("重新连起来。"))}</span>`;
   const peopleStrip=!state.people.length && !state.summary.has_local_photos ? '' : state.people.length?`<section class="people-strip"><div class="strip-heading"><span>${e(t("这一段时光的同行者"))}</span><button class="text-button" data-view="people">${e(t("展开人物图谱"))} ${icon('arrow')}</button></div><div class="avatar-row">${state.people.slice(0,8).map(p=>`<button class="person-mini" data-person="${e(p.id)}">${avatar(p)}<span>${e(personName(p))}</span></button>`).join('')}<button class="person-mini add-person" data-action="analyze-faces"><span class="avatar">${icon('plus')}</span><span>${e(t("归类更多人像"))}</span><small>${e(t("仅本地分析"))}</small></button></div></section>`:`<section class="people-invitation">${icon('people')}<div><strong>${e(t("找回那些曾经同行的人"))}</strong><p>${e(t("你同意后，照片中的人像将在本地归类。名字与真实关系，由你来确认。"))}</p></div><button class="button secondary" data-action="analyze-faces">${e(t("开始本地人像分析"))}</button></section>`;
   const grid=timelineGrid(state.timeline);
   return pageHeader(t("慢慢拾起人生片段"),heading,'',`<button class="button secondary" data-action="write-story">${icon('stories')}${e(t("写下一段故事"))}</button>`)
-    +draftLinks()+peopleStrip+timelineControls(state,yearLabel(),filtersOpen)
+    +importSummary()+draftLinks()+peopleStrip+timelineControls(state,yearLabel(),filtersOpen)
     +(grid||empty(t('没有符合条件的资料'),t('换一个月份、人物或关键词，或清除筛选查看全部时光。')));
 }
 function peoplePage(){
@@ -357,7 +374,9 @@ async function beginJob(method:string,params:Record<string,unknown>){
         const errors=Number((job.result?.errors as unknown[])?.length||0)+Number((job.result?.walk_errors as unknown[])?.length||0);
         if(errors) toast(t('处理完成，有 {count} 项需检查。请看「资料与隐私」中的任务报告。',{count:errors}));
         else if(method==='baidu.scan_photos') toast(t('网盘照片索引完成。浏览时按需加载预览。'));
-        else if(method==='scan.start') toast(t('本地索引完成。新增 {added} 份，已收录 {reused} 份。',{added:Number(job.result?.added||0),reused:Number(job.result?.reused||0)}));
+        else if(method==='scan.start'){
+          if(state.view!=='timeline')toast(t('本地索引完成。新增 {added} 份，已收录 {reused} 份。',{added:Number(job.result?.added||0),reused:Number(job.result?.reused||0)}));
+        }
         else toast(t('本地整理完成。你的记忆已留在资料库。'));
       }
       await refresh();
@@ -506,6 +525,16 @@ async function handleClick(target:HTMLElement){
   if(d.merge){const merge=modal.querySelector<HTMLSelectElement>('#merge-target')?.value;if(!merge){toast(t("请先选择要合并的分组。"));return;}if(!window.confirm(t("将两个分组合并到此人物，并保留关联故事。确认是同一个人吗？")))return;await rpc('person.merge',{keep:d.merge,merge});imageCache.clear();await refresh();await showPerson(d.merge);return;}
   if(d.split){const name=window.prompt(t("将这个人像拆分为新人物。可填写名字，也可留空。"));if(name===null)return;const result=await rpc<{person_id:string}>('face.split',{face_id:d.split,name});await refresh();await showPerson(result.person_id);return;}
   switch(d.action){
+    case 'dismiss-scan':
+      dismissedScan=state.lastJob?.id;
+      target.closest('.import-summary')?.remove();
+      root.querySelector<HTMLInputElement>('#search')?.focus({preventScroll:true});
+      break;
+    case 'review-undated':resetFilters();await selectYear('unknown');break;
+    case 'review-scan':
+      state.view='settings';await refresh();
+      root.querySelector('.job-report')?.scrollIntoView({block:'center'});
+      break;
     case 'home':case 'reset-filters':resetFilters();state.view='timeline';await refresh();root.querySelector('main')?.scrollTo(0,0);break;
     case 'open-vault':await openVault();break;
     case 'retry-vault':{

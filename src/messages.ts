@@ -1,5 +1,11 @@
 // Local, app-owned interface strings only. Never apply to user-authored content.
 export const english:Record<string,string>={
+  "收起导入摘要": "Dismiss import summary",
+  "全库有 {count} 份日期待确认": "Undated items in vault · {count}",
+  "查看导入异常": "Review import issues",
+  "已跳过 {count} 个云端占位文件": "Cloud-only files skipped · {count}",
+  "本次导入 · 新增 {added} 份 · 已收录 {reused} 份": "New items · {added} · Already indexed · {reused}",
+  "本次导入": "Latest import",
   "搜索标题、正文或人物": "Search titles, text or people",
   "{count} 篇故事": "Stories · {count}",
   "没有匹配的故事，试试另一个年份或关键词。": "No matching stories. Try a different year or keyword.",
