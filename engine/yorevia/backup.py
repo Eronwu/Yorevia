@@ -99,6 +99,9 @@ def _validate(db, cancelled):
     db.execute('PRAGMA trusted_schema=OFF')
     with closing(sqlite3.connect(':memory:')) as template:
         template.executescript(Path(__file__).with_name('schema.sql').read_text(encoding='utf-8'))
+        # Early 0.3 snapshots predate the additive correction journal.
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='correction_history'").fetchone():
+            template.execute('DROP TABLE correction_history')
         if db.execute('PRAGMA user_version').fetchone()[0]!=1 or _schema(db)!=_schema(template):
             raise ValueError('此备份的数据结构不受当前版本支持。')
     db.set_progress_handler(lambda: int(cancelled()), 10000)

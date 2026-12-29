@@ -58,6 +58,12 @@ CREATE TABLE IF NOT EXISTS draft_people(
  draft_id TEXT NOT NULL REFERENCES story_drafts(draft_id) ON DELETE CASCADE,
  person_id TEXT NOT NULL REFERENCES people(id), PRIMARY KEY(draft_id,person_id)
 );
+-- Human edits survive re-indexing. Undo stores links and flags, never embeddings.
+CREATE TABLE IF NOT EXISTS correction_history(
+ seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, action TEXT NOT NULL,
+ owner_id TEXT NOT NULL, owner_name TEXT NOT NULL, other_name TEXT NOT NULL,
+ quantity INTEGER NOT NULL, created_at TEXT NOT NULL, payload TEXT NOT NULL, expected TEXT NOT NULL
+);
 -- A backup cannot implicitly authorize access to the old machine's directories.
 CREATE TABLE IF NOT EXISTS detached_sources(
  source_id TEXT PRIMARY KEY REFERENCES sources(id) ON DELETE CASCADE

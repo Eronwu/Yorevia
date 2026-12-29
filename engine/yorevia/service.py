@@ -12,7 +12,7 @@ from .baidu_oauth import BaiduOAuth
 METHODS = {'backup.info','backup.start','backup.verify','backup.restore','backup.open','source.relink',
            'status','vault.open','summary','source.add','scan.start','scan.report','faces.start','job.status','job.cancel',
            'timeline','people','graph','image','asset.detail','asset.date','asset.path','person.rename',
-           'person.merge','person.faces','face.split','relationship.add','story.save','stories','export',
+           'person.merge','person.merge.preview','person.faces','face.split','face.correct','corrections.list','corrections.undo','relationship.add','story.save','stories','export',
            'draft.list','draft.get','draft.save','draft.discard','relationship.revise','relationship.remove',
            'biometrics.erase','baidu.connect','baidu.disconnect','baidu.status','baidu.list','baidu.import','baidu.scan_photos','baidu.auth.start','baidu.auth.poll','baidu.auth.cancel'}
 
@@ -108,7 +108,8 @@ class Service:
             self.baidu_connection_id=None
             return self.vault.summary()
         # An open viewer, graph or editor can outlive a vault switch in another tab.
-        if method.startswith('backup.') or method in ('source.relink', 'relationship.revise', 'relationship.remove') or method.startswith('draft.') or (
+        if method.startswith('backup.') or method in ('source.relink','face.correct','person.merge.preview','corrections.list','corrections.undo',
+                'relationship.revise', 'relationship.remove') or method.startswith('draft.') or (
             method == 'story.save' and 'draft_id' in p
         ) or 'vault_session' in p:
             if p.get('vault_session') != self.vault_session:
@@ -145,7 +146,7 @@ class Service:
         if not self.vault:
             raise ValueError('请先创建或打开人生资料库。')
         v=self.vault
-        if method in {'person.merge','face.split'} and self.active and self.jobs[self.active]['status']=='running':
+        if method in {'person.merge','face.split','face.correct','corrections.undo'} and self.active and self.jobs[self.active]['status']=='running':
             raise ValueError('请先完成或取消当前整理任务，再修正人物分组。')
         if method.startswith('baidu.'):
             if self.active and self.jobs[self.active]['status']=='running' and method != 'baidu.status':
@@ -245,8 +246,12 @@ class Service:
         if method=='asset.path': return {'path':str(v.asset_path(p['asset_id']))}
         if method=='asset.date': return v.set_date(p['asset_id'],p.get('date'))
         if method=='person.rename': return v.rename_person(p['person_id'],p['name'],p.get('description',''))
-        if method=='person.merge': return v.merge_people(p['keep'],p['merge'])
-        if method=='person.faces': return v.person_faces(p['person_id'],p.get('offset',0))
+        if method=='person.merge.preview': return v.preview_merge(p['keep'],p['merge'])
+        if method=='person.merge': return v.merge_people(p['keep'],p['merge'],p.get('version'))
+        if method=='person.faces': return v.person_faces(p['person_id'],p.get('offset',0),p.get('view','all'),p.get('limit',100))
+        if method=='face.correct': return v.correct_faces(**p)
+        if method=='corrections.list': return v.correction_history()
+        if method=='corrections.undo': return v.undo_correction(p['correction_id'])
         if method=='face.split': return v.split_face(p['face_id'],p.get('name',''))
         if method=='relationship.add': return v.add_relationship(**p)
         if method=='relationship.revise': return v.revise_relationship(**p)

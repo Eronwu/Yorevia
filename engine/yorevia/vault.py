@@ -12,6 +12,7 @@ import uuid
 import zipfile
 from .media import checked_date, zoom_preview
 from .importer import is_library, scan_source
+from . import corrections
 
 
 def now() -> str:
@@ -311,7 +312,7 @@ class Vault:
             return {'data': None}
         with self.db() as db:
             if face_id:
-                row = db.execute('SELECT thumb FROM faces WHERE id=? AND ignored=0', (face_id,)).fetchone(); directory = 'faces'
+                row = db.execute('SELECT thumb FROM faces WHERE id=? AND (ignored=0 OR ?)', (face_id,variant=='review')).fetchone(); directory = 'faces'
             else:
                 row = db.execute('SELECT thumb FROM assets WHERE id=?', (asset_id,)).fetchone(); directory = 'thumbs'
         if not row or not row['thumb']:
@@ -381,12 +382,17 @@ class Vault:
             db.execute('UPDATE people SET name=?,description=? WHERE id=?', (name.strip(),description,person_id))
         return {'ok': True}
 
-    def merge_people(self, keep: str, merge: str) -> dict:
-        if keep == merge:
-            raise ValueError('不能合并同一个人物')
+    def preview_merge(self, keep: str, merge: str) -> dict:
         with self.db() as db:
-            if db.execute('SELECT count(*) FROM people WHERE id IN (?,?)',(keep,merge)).fetchone()[0] != 2:
-                raise ValueError('人物不存在')
+            db.execute('BEGIN')
+            return corrections.preview(db,keep,merge)[1]
+
+    def merge_people(self, keep: str, merge: str, version=None) -> dict:
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            before,impact=corrections.preview(db,keep,merge)
+            if version is not None and version!=impact['version']:
+                raise ValueError(corrections.STALE)
             retained = db.execute('SELECT name,description FROM people WHERE id=?',(keep,)).fetchone()
             donor = db.execute('SELECT name,description FROM people WHERE id=?',(merge,)).fetchone()
             name = retained['name'] or donor['name']
@@ -403,33 +409,55 @@ class Vault:
                     db.execute('DELETE FROM relationships WHERE id=?',(row['id'],))
                 else:
                     db.execute('UPDATE relationships SET a=?,b=? WHERE id=?',(a,b,row['id']))
+            corrections.bump_references(db,merge)
             db.execute('INSERT OR IGNORE INTO story_people SELECT story_id,? FROM story_people WHERE person_id=?',(keep,merge))
             db.execute('DELETE FROM story_people WHERE person_id=?',(merge,))
-            db.execute('''UPDATE story_drafts SET revision=revision+1 WHERE draft_id IN
-                          (SELECT draft_id FROM draft_people WHERE person_id=?)''', (merge,))
             db.execute('INSERT OR IGNORE INTO draft_people SELECT draft_id,? FROM draft_people WHERE person_id=?', (keep,merge))
             db.execute('DELETE FROM draft_people WHERE person_id=?', (merge,))
             db.execute('DELETE FROM people WHERE id=?',(merge,))
-        return {'ok': True}
+            record=corrections.remember(db,'merge',{'group':[keep,merge]},before,
+                                        (keep,name),donor['name'],impact['faces'])
+        return {'ok': True,'correction_id': record}
 
     def split_face(self, face_id: str, name: str = '') -> dict:
-        if len(name)>100:
-            raise ValueError('名字过长')
-        person_id=uid()
         with self.db() as db:
-            if not db.execute('SELECT 1 FROM faces WHERE id=?',(face_id,)).fetchone():
+            row = db.execute('SELECT person_id FROM faces WHERE id=?',(face_id,)).fetchone()
+            if not row:
                 raise ValueError('人脸不存在')
-            db.execute('INSERT INTO people VALUES(?,?,?,?)',(person_id,name.strip(),'',now()))
-            db.execute('UPDATE faces SET person_id=?,locked=1 WHERE id=?',(person_id,face_id))
-        return {'person_id':person_id}
+            return corrections.correct(db,'split',row[0],[face_id],name=name)
 
-    def person_faces(self, person_id: str, offset: int = 0) -> dict:
+    def correct_faces(self, **params):
         with self.db() as db:
-            rows = db.execute('''SELECT f.id,f.asset_id,f.locked,a.captured_at,a.title FROM faces f
-               JOIN assets a ON a.id=f.asset_id WHERE f.person_id=? AND f.ignored=0
-               ORDER BY a.captured_at DESC,f.id LIMIT 100 OFFSET ?''',(person_id,max(int(offset),0))).fetchall()
-            total = db.execute('SELECT count(*) FROM faces WHERE person_id=? AND ignored=0',(person_id,)).fetchone()[0]
-        return {'items':[dict(r) for r in rows], 'total':total}
+            return corrections.correct(db,**params)
+
+    def correction_history(self):
+        with self.db() as db:
+            return corrections.history(db)
+
+    def undo_correction(self, correction_id):
+        with self.db() as db:
+            return corrections.undo(db,correction_id)
+
+    def person_faces(self, person_id: str, offset: int = 0, view: str='all', limit: int=100) -> dict:
+        if view not in ('all','pending','confirmed','ignored'):
+            raise ValueError('无效的人像筛选')
+        offset,limit=max(0,int(offset)),min(100,max(1,int(limit)))
+        with self.db() as db:
+            db.execute('BEGIN')
+            if not db.execute('SELECT 1 FROM people WHERE id=?',(person_id,)).fetchone():
+                raise ValueError('人物不存在')
+            counts=dict(db.execute("""SELECT count(*) FILTER(WHERE ignored=0) AS total,
+                count(*) FILTER(WHERE ignored=0 AND locked=0) AS pending,
+                count(*) FILTER(WHERE ignored=0 AND locked=1) AS confirmed,
+                count(*) FILTER(WHERE ignored=1) AS ignored FROM faces WHERE person_id=?""",(person_id,)).fetchone())
+            total=counts['total' if view=='all' else view]
+            offset=min(offset, max(0, (total-1)//limit)*limit)
+            status={'all':'f.ignored=0','pending':'f.ignored=0 AND f.locked=0',
+                    'confirmed':'f.ignored=0 AND f.locked=1','ignored':'f.ignored=1'}[view]
+            rows=db.execute(f"""SELECT f.id,f.asset_id,f.locked,f.ignored,a.captured_at,a.title FROM faces f
+               JOIN assets a ON a.id=f.asset_id WHERE f.person_id=? AND {status}
+               ORDER BY a.captured_at DESC,f.id LIMIT ? OFFSET ?""",(person_id,limit,offset)).fetchall()
+        return {'items':[dict(r) for r in rows], 'total':total, 'counts':counts, 'offset':offset,'limit':limit}
 
     def graph(self, **filters) -> dict:
         where, params = self._filter(filters)
@@ -681,6 +709,7 @@ class Vault:
     def erase_biometrics(self) -> dict:
         # User-written names/stories/relationships survive; all biometric rows/crops are removed.
         with self.db() as db:
+            db.execute('DELETE FROM correction_history')
             db.execute('DELETE FROM faces')
             db.execute("UPDATE assets SET face_status='pending' WHERE kind='photo'")
         for file in (self.root/'faces').glob('*.jpg'):
