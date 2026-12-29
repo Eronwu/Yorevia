@@ -12,9 +12,10 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'engine'))
 from yorevia.vault import Vault
+from yorevia import backup
 
 
-def run(count: int, width: int, height: int, flat: bool):
+def run(count: int, width: int, height: int, flat: bool, round_trip: bool):
     with tempfile.TemporaryDirectory(prefix='yorevia-jpeg-bench-') as folder:
         root = Path(folder)
         source = root / 'Synthetic'
@@ -47,6 +48,25 @@ def run(count: int, width: int, height: int, flat: bool):
             with vault.db() as db:
                 assert db.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
                 assert not db.execute('PRAGMA foreign_key_check').fetchall()
+            if round_trip:
+                def noop(*args):
+                    return False
+                started=perf_counter()
+                record=backup.create(vault,root,True,noop,noop)
+                assert record['files']==count*2+2
+                copied=perf_counter()
+                verified=backup.verify(record['path'],noop,noop)
+                checked=perf_counter()
+                restored=backup.restore(record['path'],verified['manifest_id'],root,vault,noop,noop)
+                finished=perf_counter()
+                with closing(Vault(Path(restored['path']))) as copy:
+                    assert copy.summary()['assets']==count
+                    sample=copy.timeline()['items'][0]['id']
+                    assert copy.asset_path(sample).is_relative_to(copy.root.parent/'Originals')
+                    assert copy.image(asset_id=sample)['data']
+                print(json.dumps(dict(files=record['files'],bytes=record['bytes'],
+                      backup_and_check_s=round(copied-started,2),verify_s=round(checked-copied,2),
+                      restore_s=round(finished-checked,2))),flush=True)
 
 
 if __name__=='__main__':
@@ -55,7 +75,8 @@ if __name__=='__main__':
     parser.add_argument('--width',type=int,default=160)
     parser.add_argument('--height',type=int,default=90)
     parser.add_argument('--flat',action='store_true')
+    parser.add_argument('--round-trip',action='store_true',help='Also back up originals, verify and restore a copy')
     args=parser.parse_args()
     if min(args.count, args.width, args.height)<1 or args.width*args.height>80_000_000:
         parser.error('Use positive dimensions and count with at most 80 million pixels.')
-    run(args.count,args.width,args.height,args.flat)
+    run(args.count,args.width,args.height,args.flat,args.round_trip)

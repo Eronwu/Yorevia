@@ -275,3 +275,22 @@ def test_missing_system_tk_keeps_original_picker_available(monkeypatch):
         return subprocess.CompletedProcess(args, code, stdout='"/tmp/photos"')
     monkeypatch.setattr(settings.subprocess, 'run', run)
     assert settings.LocalWebSettings.pick_native('source.add', 'en') == '/tmp/photos'
+
+
+@pytest.mark.parametrize('purpose,key',[
+    ('backup.start','destination'),('backup.verify','path'),('backup.restore','destination'),('source.relink','path')
+])
+def test_recovery_and_relink_require_single_use_native_grants(tmp_path,purpose,key):
+    chosen=tmp_path/'相册 2'
+    chosen.mkdir()
+    local=LocalWebSettings(tmp_path/'profile',lambda *_:str(chosen))
+    with pytest.raises(ValueError,match='system dialog'):
+        local.authorized_params(purpose,{key:str(chosen)})
+    ticket=local.pick(purpose,'zh-CN')
+    with pytest.raises(ValueError,match='system dialog'):
+        local.authorized_params('source.add',{'path':ticket})
+    ticket=local.pick(purpose,'en')
+    params=local.authorized_params(purpose,{key:ticket,'extra':'ok'})
+    assert params=={key:str(chosen.resolve()),'extra':'ok'}
+    with pytest.raises(ValueError,match='system dialog'):
+        local.authorized_params(purpose,{key:ticket})

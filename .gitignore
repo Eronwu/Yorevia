@@ -49,3 +49,9 @@ Yorevia-visual-demo.html
 # Downloaded source folders can contain private notes as well as photos.
 Yorevia-Baidu-*/
 **/Yorevia-Baidu-*/
+
+# Local backup and restored containers (including optional originals).
+Yorevia-Backup-*/
+Yorevia-Restored-*/
+.yorevia-part-*/
+checksums.jsonl

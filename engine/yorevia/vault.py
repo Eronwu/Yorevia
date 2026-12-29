@@ -32,6 +32,8 @@ class Vault:
     def __init__(self, root: Path):
         self.root = root.expanduser().resolve()
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if (self.root/'library.sqlite').exists() and (self.root/'manifest.json').exists():
+            raise ValueError('请通过「恢复备份」打开备份副本。')
         for name in ('vault.sqlite', 'vault.sqlite-wal', 'vault.sqlite-shm', '.lock', 'vault.json',
                      'thumbs', 'faces', 'records', 'exports'):
             if (self.root / name).is_symlink():
@@ -101,7 +103,8 @@ class Vault:
                         LIMIT 1''').fetchone()),
                     'unknown_dates': db.execute('SELECT count(*) FROM assets WHERE captured_at IS NULL').fetchone()[0],
                     'sources': [dict(r) for r in db.execute('''SELECT s.*,r.status AS scan_status,
-                       r.updated_at AS scanned_at FROM sources s LEFT JOIN scan_reports r ON s.id=r.source_id
+                       r.updated_at AS scanned_at,EXISTS(SELECT 1 FROM detached_sources d WHERE d.source_id=s.id)
+                       AS detached FROM sources s LEFT JOIN scan_reports r ON s.id=r.source_id
                        ORDER BY s.created_at''')]}
 
     def add_source(self, path: str) -> dict:
@@ -111,10 +114,26 @@ class Vault:
         with self.db() as db:
             existing = db.execute('SELECT * FROM sources WHERE root=?', (str(root),)).fetchone()
             if existing:
+                db.execute('DELETE FROM detached_sources WHERE source_id=?', (existing['id'],))
                 return dict(existing)
             item = {'id': uid(), 'root': str(root), 'name': root.name or str(root), 'created_at': now()}
             db.execute('INSERT INTO sources VALUES(:id,:root,:name,:created_at)', item)
             return item
+
+    def relink_source(self, source_id: str, path: str) -> dict:
+        root = Path(path).expanduser().resolve(strict=True)
+        if not root.is_dir() or root.is_relative_to(self.root) or is_library(root):
+            raise ValueError('请选原始资料目录，不能选资料库或其子目录。')
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if not db.execute('SELECT 1 FROM detached_sources WHERE source_id=?', (source_id,)).fetchone():
+                raise ValueError('此资料来源已连接或不存在。')
+            if db.execute('SELECT 1 FROM sources WHERE id<>? AND root=?', (source_id, str(root))).fetchone():
+                raise ValueError('这个文件夹已经连接到另一份来源。')
+            db.execute('UPDATE sources SET root=?,name=? WHERE id=?', (str(root), root.name, source_id))
+            db.execute('DELETE FROM detached_sources WHERE source_id=?', (source_id,))
+            db.execute('UPDATE locations SET available=0,mtime_ns=-1 WHERE source_id=?', (source_id,))
+        return {'id': source_id}
 
     def scan(self, source_id: str, progress, cancelled, force: bool = False) -> dict:
         try:

@@ -15,11 +15,16 @@ from local_web_picker import NO_SYSTEM_TK, RETRY_SYSTEM_TK
 
 
 PICK_TITLES = {
+    'source.relink': {'en':'Reconnect the original folder','zh-CN':'重新连接原始资料目录'},
+    'backup.start': {'en':'Choose a destination for a new backup','zh-CN':'选择新备份的存放位置'},
+    'backup.verify': {'en':'Select the Yorevia backup folder','zh-CN':'选择 Yorevia 备份文件夹'},
+    'backup.restore': {'en':'Choose a destination for a restored copy','zh-CN':'选择恢复副本的存放位置'},
     'vault.open': {'en':'Choose the Yorevia vault folder','zh-CN':'选择人生资料库目录'},
     'source.add': {'en':'Choose a source folder to index','zh-CN':'选择要索引的原始资料目录'},
     'baidu.import': {'en':'Choose where to save selected Baidu files','zh-CN':'选择所选网盘文件的本地保存目录'},
 }
-PATH_KEYS = {'vault.open':'path', 'source.add':'path', 'baidu.import':'destination'}
+PATH_KEYS = {'backup.start':'destination','backup.restore':'destination','backup.verify':'path',
+             'source.relink':'path','vault.open':'path', 'source.add':'path', 'baidu.import':'destination'}
 PICK_SCRIPT = Path(__file__).with_name('local_web_picker.py')
 
 

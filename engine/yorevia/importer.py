@@ -118,6 +118,8 @@ def scan_source(vault, source_id: str, progress, cancelled, force: bool):
         source = db.execute('SELECT * FROM sources WHERE id=?', (source_id,)).fetchone()
         if not source:
             raise ValueError('资料来源不存在')
+        if db.execute('SELECT 1 FROM detached_sources WHERE source_id=?', (source_id,)).fetchone():
+            raise ValueError('请先重新连接原始资料目录。')
         root = Path(source['root'])
         if not root.is_dir() or root.resolve() != root:
             raise ValueError('来源目录不在线；原有索引保留，不会将离线磁盘误判为文件删除。')

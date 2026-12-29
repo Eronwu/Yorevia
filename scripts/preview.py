@@ -116,7 +116,7 @@ def main(picker=None):
                             result={'ok':True}
                         else:
                             result=service.call(method,local.authorized_params(method,params) if local else params)
-                        if local and method=='vault.open':
+                        if local and method in ('vault.open','backup.open'):
                             local.remember(result['path'])
                             local.startup_error=False
                         if local and method=='status':

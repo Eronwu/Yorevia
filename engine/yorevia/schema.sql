@@ -58,6 +58,10 @@ CREATE TABLE IF NOT EXISTS draft_people(
  draft_id TEXT NOT NULL REFERENCES story_drafts(draft_id) ON DELETE CASCADE,
  person_id TEXT NOT NULL REFERENCES people(id), PRIMARY KEY(draft_id,person_id)
 );
+-- A backup cannot implicitly authorize access to the old machine's directories.
+CREATE TABLE IF NOT EXISTS detached_sources(
+ source_id TEXT PRIMARY KEY REFERENCES sources(id) ON DELETE CASCADE
+);
 -- Keep the last durable scan checkpoint per source, never a path queue.
 CREATE TABLE IF NOT EXISTS scan_reports(
  source_id TEXT PRIMARY KEY REFERENCES sources(id) ON DELETE CASCADE,

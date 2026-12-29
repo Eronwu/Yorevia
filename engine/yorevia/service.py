@@ -3,13 +3,14 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import threading
-from . import __version__
+from . import __version__, backup
 from .vault import Vault, uid
 from .faces import model_status
 from .baidu import BaiduSource
 from .baidu_oauth import BaiduOAuth
 
-METHODS = {'status','vault.open','summary','source.add','scan.start','scan.report','faces.start','job.status','job.cancel',
+METHODS = {'backup.info','backup.start','backup.verify','backup.restore','backup.open','source.relink',
+           'status','vault.open','summary','source.add','scan.start','scan.report','faces.start','job.status','job.cancel',
            'timeline','people','graph','image','asset.detail','asset.date','asset.path','person.rename',
            'person.merge','person.faces','face.split','relationship.add','story.save','stories','export',
            'draft.list','draft.get','draft.save','draft.discard','relationship.revise','relationship.remove',
@@ -64,6 +65,13 @@ class Service:
         self.pool.submit(run)
         return {'job_id':job_id}
 
+    def _completed(self, job_id, method):
+        with self.guard:
+            job = self.jobs.get(job_id)
+            if not job or job['method']!=method or job['status']!='done':
+                raise ValueError('请先校验备份，完成后再继续。')
+            return job['result']
+
     def call(self, method: str, params: dict | None = None):
         if method not in METHODS:
             raise ValueError('未知操作')
@@ -72,12 +80,16 @@ class Service:
             with self.guard:
                 active = self.jobs.get(self.active)
                 active_job = dict(active) if active and active['status']=='running' else None
-            return {'version':__version__,'active_job':active_job,'vault':self.vault.summary() if self.vault else None,
+                last_backup = next((dict(job) for job in reversed(self.jobs.values())
+                    if job['method'].startswith('backup.') and job['status']!='running'), None)
+            return {'version':__version__,'active_job':active_job,'last_backup':last_backup,'vault':self.vault.summary() if self.vault else None,
                     'vault_session':self.vault_session,'models':model_status(),'transport':'local','telemetry':False}
         if method=='vault.open':
             if self.active and self.jobs[self.active]['status']=='running':
                 raise ValueError('任务运行中，不能切换资料库。')
             selected=Path(p['path']).expanduser().resolve(strict=True)
+            if any(backup.is_backup(folder) for folder in (selected,*selected.parents)):
+                raise ValueError('请通过「恢复备份」打开备份副本。')
             if not selected.is_dir():
                 raise ValueError('请选择文件夹')
             root=selected if (selected/'vault.json').is_file() else selected/'YoreviaVault'
@@ -96,7 +108,7 @@ class Service:
             self.baidu_connection_id=None
             return self.vault.summary()
         # An open viewer, graph or editor can outlive a vault switch in another tab.
-        if method in ('relationship.revise', 'relationship.remove') or method.startswith('draft.') or (
+        if method.startswith('backup.') or method in ('source.relink', 'relationship.revise', 'relationship.remove') or method.startswith('draft.') or (
             method == 'story.save' and 'draft_id' in p
         ) or 'vault_session' in p:
             if p.get('vault_session') != self.vault_session:
@@ -112,6 +124,24 @@ class Service:
                 raise ValueError('任务已变化，请刷新后重试。')
             self.cancel.set()
             return {'ok':True}
+        # A failed drive must not force the user to create an empty vault in
+        # order to restore. Both input and destination require native grants.
+        if method=='backup.verify':
+            source=p['path']
+            return self._start(lambda progress,cancelled:backup.verify(source,progress,cancelled),method)
+        if method=='backup.restore':
+            checked=self._completed(p.get('verification_id'),'backup.verify')
+            folder=p['destination']
+            current=self.vault
+            return self._start(lambda progress,cancelled:backup.restore(checked['path'],checked['manifest_id'],
+                               folder,current,progress,cancelled),method)
+        if method=='backup.open':
+            result=self._completed(p.get('restore_id'),'backup.restore')
+            recovered=Path(result['path'])
+            if (recovered.resolve(strict=True)!=recovered or not (recovered/'vault.json').is_file()
+                    or not (recovered/'vault.sqlite').is_file()):
+                raise ValueError('找不到已恢复的资料库。')
+            return self.call('vault.open',{'path': str(recovered)})
         if not self.vault:
             raise ValueError('请先创建或打开人生资料库。')
         v=self.vault
@@ -180,6 +210,18 @@ class Service:
                         result['errors']=result['scan'].get('errors',[])
                     return dict(result,source_id=source['id'],destination=str(destination))
                 return self._start(download,method)
+        if method=='backup.info':
+            with v.db() as db:
+                db.execute('BEGIN')
+                return backup.summary(db)
+        if method=='backup.start':
+            folder=p['destination']
+            return self._start(lambda progress,cancelled:backup.create(v,folder,p.get('include_originals',False),
+                               progress,cancelled),method)
+        if method=='source.relink':
+            if self.active and self.jobs[self.active]['status']=='running':
+                raise ValueError('已有本地任务在运行，请等待完成或先取消。')
+            return v.relink_source(p['source_id'],p['path'])
         if method=='summary': return v.summary()
         if method=='source.add': return v.add_source(p['path'])
         if method=='scan.report': return v.scan_report(p['source_id'])
