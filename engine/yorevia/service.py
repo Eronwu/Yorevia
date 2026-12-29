@@ -9,7 +9,7 @@ from .faces import model_status
 from .baidu import BaiduSource
 from .baidu_oauth import BaiduOAuth
 
-METHODS = {'status','vault.open','summary','source.add','scan.start','faces.start','job.status','job.cancel',
+METHODS = {'status','vault.open','summary','source.add','scan.start','scan.report','faces.start','job.status','job.cancel',
            'timeline','people','graph','image','asset.detail','asset.date','asset.path','person.rename',
            'person.merge','person.faces','face.split','relationship.add','story.save','stories','export',
            'draft.list','draft.get','draft.save','draft.discard','relationship.revise','relationship.remove',
@@ -40,14 +40,14 @@ class Service:
             self.vault = None
             self.vault_session = None
 
-    def _start(self, operation) -> dict:
+    def _start(self, operation, method) -> dict:
         with self.guard:
             if self.active and self.jobs[self.active]['status'] == 'running':
                 raise ValueError('已有本地任务在运行，请等待完成或先取消。')
             self.cancel.clear()
             job_id = uid()
             self.active = job_id
-            self.jobs[job_id] = dict(id=job_id,status='running',done=0,total=0,label='正在准备',result=None,error=None)
+            self.jobs[job_id] = dict(id=job_id,method=method,status='running',done=0,total=0,label='正在准备',result=None,error=None)
             if len(self.jobs)>20:
                 self.jobs.pop(next(iter(self.jobs)))
         def progress(done,total,label):
@@ -69,7 +69,10 @@ class Service:
             raise ValueError('未知操作')
         p=params or {}
         if method=='status':
-            return {'version':__version__,'vault':self.vault.summary() if self.vault else None,
+            with self.guard:
+                active = self.jobs.get(self.active)
+                active_job = dict(active) if active and active['status']=='running' else None
+            return {'version':__version__,'active_job':active_job,'vault':self.vault.summary() if self.vault else None,
                     'vault_session':self.vault_session,'models':model_status(),'transport':'local','telemetry':False}
         if method=='vault.open':
             if self.active and self.jobs[self.active]['status']=='running':
@@ -86,6 +89,8 @@ class Service:
                 self.vault.close()
             self.vault=new_vault
             self.vault_session=uid()
+            self.active=None
+            self.jobs.clear()
             self.baidu_oauth.cancel()
             self.baidu=None
             self.baidu_connection_id=None
@@ -103,6 +108,8 @@ class Service:
                     raise ValueError('任务不存在')
                 return dict(self.jobs[p['job_id']])
         if method=='job.cancel':
+            if 'job_id' in p and p['job_id'] != self.active:
+                raise ValueError('任务已变化，请刷新后重试。')
             self.cancel.set()
             return {'ok':True}
         if not self.vault:
@@ -155,7 +162,7 @@ class Service:
                     account=client.account()
                     rows=client.scan_photos(directory,progress,cancelled)
                     return {'cancelled':True,'indexed':0} if rows is None else v.index_baidu_photos(account,rows,cancelled)
-                return self._start(scan_photos)
+                return self._start(scan_photos,method)
             if method=='baidu.import':
                 client=self.baidu
                 items=client.selection(p.get('ids'))
@@ -172,14 +179,15 @@ class Service:
                         result['cancelled']=result['scan'].get('cancelled',False)
                         result['errors']=result['scan'].get('errors',[])
                     return dict(result,source_id=source['id'],destination=str(destination))
-                return self._start(download)
+                return self._start(download,method)
         if method=='summary': return v.summary()
         if method=='source.add': return v.add_source(p['path'])
-        if method=='scan.start': return self._start(lambda progress,cancelled:v.scan(p['source_id'],progress,cancelled,bool(p.get('force',False))))
+        if method=='scan.report': return v.scan_report(p['source_id'])
+        if method=='scan.start': return self._start(lambda progress,cancelled:v.scan(p['source_id'],progress,cancelled,bool(p.get('force',False))),method)
         if method=='faces.start':
             if p.get('consent') is not True:
                 raise ValueError('需要你明确同意在本地分析人像。')
-            return self._start(lambda progress,cancelled:v.analyze_faces(progress,cancelled))
+            return self._start(lambda progress,cancelled:v.analyze_faces(progress,cancelled),method)
         if method=='timeline': return v.timeline(**p)
         if method=='people': return v.people(**p)
         if method=='graph': return v.graph(**p)

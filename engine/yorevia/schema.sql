@@ -58,6 +58,11 @@ CREATE TABLE IF NOT EXISTS draft_people(
  draft_id TEXT NOT NULL REFERENCES story_drafts(draft_id) ON DELETE CASCADE,
  person_id TEXT NOT NULL REFERENCES people(id), PRIMARY KEY(draft_id,person_id)
 );
+-- Keep the last durable scan checkpoint per source, never a path queue.
+CREATE TABLE IF NOT EXISTS scan_reports(
+ source_id TEXT PRIMARY KEY REFERENCES sources(id) ON DELETE CASCADE,
+ status TEXT NOT NULL, updated_at TEXT NOT NULL, report TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS ix_assets_date ON assets(captured_at);
 CREATE INDEX IF NOT EXISTS ix_locations_asset ON locations(asset_id);
 CREATE INDEX IF NOT EXISTS ix_faces_person ON faces(person_id,ignored);

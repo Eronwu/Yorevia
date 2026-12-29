@@ -1,4 +1,4 @@
-export interface Source { id: string; name: string; root: string }
+export interface Source { scan_status?:string; scanned_at?:string; id: string; name: string; root: string }
 export interface PeriodCount {year:string; count:number; first:string; last:string}
 export interface Companion {id:string; name:string; count:number; face_id:string|null}
 export interface Summary { periods?:PeriodCount[]; path: string; assets: number; has_local_photos?: boolean; people: number; stories: number; years: string[]; unknown_dates: number; sources: Source[] }
@@ -10,7 +10,7 @@ export interface AssetDetail extends Asset { note_text: string; faces: Face[]; s
 export interface Graph { nodes: Person[]; edges: {a:string;b:string;count:number;first_seen?:string|null;last_seen?:string|null}[]; relationships: {id:string;a:string;b:string;label:string;start_date:string|null;end_date:string|null}[] }
 export interface Timeline { companions?:Companion[]; companion_count?:number; selected_people?:Pick<Person,"id"|"name">[]; months?: {month:string;count:number}[]; items: Asset[]; total: number; offset: number; limit: number }
 export interface Job { id:string;method?:string;status:'running'|'done'|'cancelled'|'error';done:number;total:number;label:string;result:Record<string,unknown>|null;error:string|null }
-export interface Status { version:string;vault_session?:string|null;vault:Summary|null;models:{installed:boolean;missing:string[];engine:string};telemetry:boolean;local_web_startup_error?:boolean }
+export interface Status { active_job?:Job|null; version:string;vault_session?:string|null;vault:Summary|null;models:{installed:boolean;missing:string[];engine:string};telemetry:boolean;local_web_startup_error?:boolean }
 export interface Invoke { <T>(command:string,args?:Record<string,unknown>):Promise<T> }
 declare global { interface Window { __TAURI__?:{core:{invoke:Invoke}}; __YOREVIA_TOKEN__?:string; __YOREVIA_LOCAL_WEB__?:boolean } }
 

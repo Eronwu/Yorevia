@@ -10,7 +10,8 @@ from pathlib import Path
 import sqlite3
 import uuid
 import zipfile
-from .media import checked_date, extract, hash_file, is_placeholder, media_kind, zoom_preview
+from .media import checked_date, zoom_preview
+from .importer import is_library, scan_source
 
 
 def now() -> str:
@@ -59,6 +60,7 @@ class Vault:
                     raise ValueError('资料库来自更新版本，请升级 Yorevia 后打开。')
                 db.execute('PRAGMA journal_mode=WAL')
                 db.executescript(Path(__file__).with_name('schema.sql').read_text(encoding='utf-8'))
+                db.execute("UPDATE scan_reports SET status='interrupted' WHERE status='running'")
             if not (self.root / 'vault.json').exists():
                 atomic_text(self.root / 'vault.json', json.dumps({'format': 'yorevia-vault', 'version': 1,
                             'id': uid(), 'created_at': now()}, ensure_ascii=False, indent=2))
@@ -98,11 +100,13 @@ class Vault:
                         AND EXISTS(SELECT 1 FROM locations l WHERE l.asset_id=a.id AND l.available=1)
                         LIMIT 1''').fetchone()),
                     'unknown_dates': db.execute('SELECT count(*) FROM assets WHERE captured_at IS NULL').fetchone()[0],
-                    'sources': [dict(r) for r in db.execute('SELECT * FROM sources ORDER BY created_at')]}
+                    'sources': [dict(r) for r in db.execute('''SELECT s.*,r.status AS scan_status,
+                       r.updated_at AS scanned_at FROM sources s LEFT JOIN scan_reports r ON s.id=r.source_id
+                       ORDER BY s.created_at''')]}
 
     def add_source(self, path: str) -> dict:
         root = Path(path).expanduser().resolve(strict=True)
-        if not root.is_dir() or root == self.root or root.is_relative_to(self.root):
+        if not root.is_dir() or root == self.root or root.is_relative_to(self.root) or is_library(root):
             raise ValueError('请选原始资料目录，不能选资料库或其子目录。')
         with self.db() as db:
             existing = db.execute('SELECT * FROM sources WHERE root=?', (str(root),)).fetchone()
@@ -113,82 +117,19 @@ class Vault:
             return item
 
     def scan(self, source_id: str, progress, cancelled, force: bool = False) -> dict:
-        with self.db() as db:
-            source = db.execute('SELECT * FROM sources WHERE id=?', (source_id,)).fetchone()
-        if not source:
-            raise ValueError('资料来源不存在')
-        root = Path(source['root'])
-        if not root.is_dir():
-            raise ValueError('来源目录不在线；原有索引保留，不会将离线磁盘误判为文件删除。')
-        token, paths, errors = uid(), [], []
-        walk_errors = []
-        for parent, dirs, files in os.walk(root, followlinks=False, onerror=lambda e: walk_errors.append(str(e))):
-            if cancelled():
-                return {'cancelled': True, 'processed': 0, 'errors': []}
-            base = Path(parent)
-            dirs[:] = [n for n in sorted(dirs) if not n.startswith('.') and n not in {'node_modules', '__pycache__'}
-                       and not (base/n).is_symlink() and not (base/n).resolve().is_relative_to(self.root)]
-            for filename in sorted(files):
-                path = base / filename
-                if not path.is_symlink() and media_kind(path):
-                    paths.append(path)
-        processed = reused = added = placeholders = 0
-        for path in paths:
-            if cancelled():
-                return {'cancelled': True, 'processed': processed, 'errors': errors}
-            relative = path.relative_to(root).as_posix()
-            try:
-                before = path.stat()
-                if is_placeholder(before):
-                    placeholders += 1
-                    # Keep an existing location alive, without downloading cloud-only bytes.
-                    with self.db() as db:
-                        db.execute('UPDATE locations SET scan_id=? WHERE source_id=? AND relative_path=?', (token, source_id, relative))
-                    continue
-                with self.db() as db:
-                    previous = db.execute('SELECT * FROM locations WHERE source_id=? AND relative_path=?', (source_id, relative)).fetchone()
-                    if previous and previous['size'] == before.st_size and previous['mtime_ns'] == before.st_mtime_ns and not force:
-                        db.execute('UPDATE locations SET available=1,scan_id=? WHERE source_id=? AND relative_path=?', (token, source_id, relative))
-                        reused += 1
-                        continue
-                asset_id = hash_file(path, cancelled)
-                after = path.stat()
-                if before.st_size != after.st_size or before.st_mtime_ns != after.st_mtime_ns:
-                    raise ValueError('扫描时文件正在改变，请完成复制后重新扫描')
-                with self.db() as db:
-                    exists = db.execute('SELECT id FROM assets WHERE id=?', (asset_id,)).fetchone()
-                if not exists:
-                    kind = media_kind(path)
-                    values = extract(path, kind, self.root / 'thumbs' / f'{asset_id}.jpg')
-                    with self.db() as db:
-                        db.execute('''INSERT INTO assets(id,kind,title,captured_at,date_source,width,height,latitude,longitude,thumb,note_text,created_at)
-                            VALUES(?,?,?,?,?,?,?,?,?,?,?,?)''', (asset_id, kind, path.stem, values['captured_at'], values['date_source'],
-                            values['width'], values['height'], values['latitude'], values['longitude'], values['thumb'], values['note_text'], now()))
-                    added += 1
-                else:
-                    reused += 1
-                with self.db() as db:
-                    db.execute('''INSERT INTO locations(source_id,relative_path,asset_id,size,mtime_ns,available,scan_id)
-                        VALUES(?,?,?,?,?,1,?) ON CONFLICT(source_id,relative_path) DO UPDATE SET
-                        asset_id=excluded.asset_id,size=excluded.size,mtime_ns=excluded.mtime_ns,available=1,scan_id=excluded.scan_id''',
-                        (source_id, relative, asset_id, before.st_size, before.st_mtime_ns, token))
-            except InterruptedError:
-                return {'cancelled': True, 'processed': processed, 'errors': errors}
-            except Exception as exc:
-                if len(errors) < 100:
-                    errors.append({'file': relative, 'message': str(exc)[:300]})
-                # Failure is not deletion. Keep old references and report the error.
-                with self.db() as db:
-                    db.execute('UPDATE locations SET scan_id=? WHERE source_id=? AND relative_path=?', (token, source_id, relative))
-            finally:
-                processed += 1
-                progress(processed, len(paths), path.name)
-        # Incomplete traversal must not mark unseen files as deleted.
-        if not walk_errors and not cancelled():
+        try:
+            return scan_source(self, source_id, progress, cancelled, force)
+        except Exception:
             with self.db() as db:
-                db.execute('UPDATE locations SET available=0 WHERE source_id=? AND scan_id<>?', (source_id, token))
-        return {'added': added, 'reused': reused, 'processed': processed, 'placeholders': placeholders,
-                'errors': errors, 'walk_errors': walk_errors[:10], 'cancelled': cancelled()}
+                db.execute("UPDATE scan_reports SET status='interrupted' WHERE source_id=? AND status='running'", (source_id,))
+            raise
+
+    def scan_report(self, source_id: str) -> dict:
+        with self.db() as db:
+            row = db.execute('SELECT * FROM scan_reports WHERE source_id=?', (source_id,)).fetchone()
+        if not row:
+            raise ValueError('没有可用的导入记录。')
+        return {**json.loads(row['report']), 'status': row['status'], 'updated_at': row['updated_at']}
 
     @staticmethod
     def _filter(filters: dict, alias: str = 'a') -> tuple[str, list]:

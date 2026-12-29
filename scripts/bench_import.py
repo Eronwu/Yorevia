@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Time a real import and unchanged rescan on disposable, synthetic JPEG files."""
+from argparse import ArgumentParser
+from contextlib import closing
+from pathlib import Path
+from time import perf_counter
+import json
+import sys
+import tempfile
+
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'engine'))
+from yorevia.vault import Vault
+
+
+def run(count: int, width: int, height: int, flat: bool):
+    with tempfile.TemporaryDirectory(prefix='yorevia-jpeg-bench-') as folder:
+        root = Path(folder)
+        source = root / 'Synthetic'
+        for i in range(count):
+            album = source if flat else source / f'Album-{i//500:04d}'
+            if i == 0 or i % 500 == 0:
+                album.mkdir(exist_ok=True,parents=True)
+            # A different comment keeps even near-identical flat JPEGs distinct.
+            with Image.new('RGB', (width, height), (i % 251, i // 251 % 251, i % 113)) as image:
+                image.save(album/f'{1999+i%25}0603_test-{i:07d}.jpg', comment=str(i).encode())
+        print(f'{count:,} synthetic JPEGs, {width}×{height}, flat={flat}', flush=True)
+        with closing(Vault(root/'Vault')) as vault:
+            sid = vault.add_source(str(source))['id']
+            for phase in ('first', 'unchanged'):
+                start = perf_counter()
+                def progress(done, total, label):
+                    if done and done < count and done % 10000 == 0:
+                        print(f'{phase} {done:,} in {perf_counter()-start:.2f}s', flush=True)
+                result = vault.scan(sid, progress, lambda: False)
+                elapsed = perf_counter()-start
+                assert result['processed'] == count and not result['errors'] and not result['cancelled'], result
+                assert result['added' if phase=='first' else 'reused'] == count, result
+                stats = dict(phase=phase, seconds=round(elapsed,2), files_per_second=round(count/elapsed,1))
+                if sys.platform.startswith('linux'):
+                    import resource
+                    stats['process_peak_MiB'] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024,1)
+                print(json.dumps(stats),flush=True)
+            assert vault.summary()['assets']==count
+            assert sum(1 for _ in (vault.root/'thumbs').glob('*.jpg'))==count
+            with vault.db() as db:
+                assert db.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
+                assert not db.execute('PRAGMA foreign_key_check').fetchall()
+
+
+if __name__=='__main__':
+    parser=ArgumentParser(description=__doc__)
+    parser.add_argument('--count',type=int,default=1000)
+    parser.add_argument('--width',type=int,default=160)
+    parser.add_argument('--height',type=int,default=90)
+    parser.add_argument('--flat',action='store_true')
+    args=parser.parse_args()
+    if min(args.count, args.width, args.height)<1 or args.width*args.height>80_000_000:
+        parser.error('Use positive dimensions and count with at most 80 million pixels.')
+    run(args.count,args.width,args.height,args.flat)
